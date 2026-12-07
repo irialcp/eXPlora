@@ -1,0 +1,31 @@
+import cors from 'cors';
+import express, { type NextFunction, type Request, type Response } from 'express';
+import type { ApiErrorResponse } from '@explora/shared';
+import { getDatabaseStatus } from './config/db';
+
+export function createApp() {
+  const app = express();
+
+  app.use(cors());
+  app.use(express.json());
+
+  app.get('/health', (_req: Request, res: Response) => {
+    res.status(200).json({
+      status: 'ok',
+      service: 'explora-backend',
+      db: getDatabaseStatus(),
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  app.use((_req: Request, res: Response<ApiErrorResponse>) => {
+    res.status(404).json({ error: 'Endpoint non trovato', code: 'NOT_FOUND' });
+  });
+
+  app.use((err: Error, _req: Request, res: Response<ApiErrorResponse>, _next: NextFunction) => {
+    console.error('[http] Errore non gestito:', err);
+    res.status(500).json({ error: 'Errore interno del server', code: 'INTERNAL_ERROR' });
+  });
+
+  return app;
+}

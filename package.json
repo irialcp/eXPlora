@@ -1,0 +1,18 @@
+{
+  "name": "explora-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build:shared": "npm --workspace=@explora/shared run build",
+    "build:backend": "npm run build:shared && npm --workspace=@explora/backend run build",
+    "typecheck": "npm run build:shared && npm run typecheck --workspaces --if-present",
+    "dev:backend": "npm --workspace=@explora/backend run dev"
+  },
+  "devDependencies": {
+    "typescript": "^5.5.3"
+  }
+}
