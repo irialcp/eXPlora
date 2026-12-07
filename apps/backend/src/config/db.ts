@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { CheckInModel } from '../models/CheckIn';
 import { EventModel } from '../models/Event';
 import { UserModel } from '../models/User';
 
@@ -20,8 +21,14 @@ export async function connectDatabase(mongodbUri: string): Promise<void> {
   await mongoose.connect(mongodbUri);
   console.log('[db] Connesso a MongoDB Atlas.');
 
-  await Promise.all([EventModel.createIndexes(), UserModel.createIndexes()]);
-  console.log('[db] Indici verificati/creati (incluso 2dsphere su events.location).');
+  await Promise.all([
+    EventModel.createIndexes(),
+    UserModel.createIndexes(),
+    CheckInModel.createIndexes(),
+  ]);
+  console.log(
+    '[db] Indici verificati/creati (incluso 2dsphere su events.location e unique su checkins).'
+  );
 }
 
 export function getDatabaseStatus(): DatabaseStatus {

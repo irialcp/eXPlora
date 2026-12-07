@@ -5,6 +5,7 @@ import { env } from '../config/env';
 import { EventModel } from '../models/Event';
 
 interface SeedEventInput {
+  slug: string;
   title: string;
   description: string;
   category: EventCategory;
@@ -17,6 +18,7 @@ interface SeedEventInput {
 const CATANIA_EVENTS: SeedEventInput[] = [
   // --- CONCERT (3) ---
   {
+    slug: 'bellini-sinfonico',
     title: 'Concerto Sinfonico di Sera',
     description: 'Omaggio a Vincenzo Bellini con orchestra dal vivo nella sala principale.',
     category: 'concert',
@@ -26,6 +28,7 @@ const CATANIA_EVENTS: SeedEventInput[] = [
     durationHours: 3,
   },
   {
+    slug: 'zo-indie-live',
     title: 'Indie Live Set alle Ciminiere',
     description: 'Band indipendenti siciliane sul palco estivo tra musica elettronica e rock.',
     category: 'concert',
@@ -35,6 +38,7 @@ const CATANIA_EVENTS: SeedEventInput[] = [
     durationHours: 4,
   },
   {
+    slug: 'villa-bellini-acoustic',
     title: 'Acoustic Sunset a Villa Bellini',
     description: 'Sessione acustica al tramonto nel giardino storico lungo Via Etnea.',
     category: 'concert',
@@ -46,6 +50,7 @@ const CATANIA_EVENTS: SeedEventInput[] = [
 
   // --- NIGHTLIFE (3) ---
   {
+    slug: 'santa-filomena-vinyl',
     title: 'Vinyl & Cocktail Night in Centro',
     description: 'Selezione house e disco su vinile tra i vicoli della movida catanese.',
     category: 'nightlife',
@@ -55,6 +60,7 @@ const CATANIA_EVENTS: SeedEventInput[] = [
     durationHours: 5,
   },
   {
+    slug: 'vecchia-dogana-electronic',
     title: 'Electronic Harbour Session',
     description: 'DJ set elettronico vista mare negli spazi del porto vecchio.',
     category: 'nightlife',
@@ -64,6 +70,7 @@ const CATANIA_EVENTS: SeedEventInput[] = [
     durationHours: 6,
   },
   {
+    slug: 'federico-svevia-funk',
     title: 'Late Night Funk & Aperitivo',
     description: 'Groove funk e soul sotto le mura medievali di Piazza Federico di Svevia.',
     category: 'nightlife',
@@ -75,6 +82,7 @@ const CATANIA_EVENTS: SeedEventInput[] = [
 
   // --- MUSEUM (3) ---
   {
+    slug: 'castello-ursino-serale',
     title: 'Visita Serale al Castello Ursino',
     description: 'Apertura straordinaria della fortezza federiciana con percorso guidato.',
     category: 'museum',
@@ -84,6 +92,7 @@ const CATANIA_EVENTS: SeedEventInput[] = [
     durationHours: 4,
   },
   {
+    slug: 'monastero-benedettini',
     title: 'Percorso Sotterraneo al Monastero',
     description: 'Esplorazione tra chiostri barocchi, cucina settecentesca e resti romani.',
     category: 'museum',
@@ -93,6 +102,7 @@ const CATANIA_EVENTS: SeedEventInput[] = [
     durationHours: 3,
   },
   {
+    slug: 'museo-diocesano-terme',
     title: 'Notte alle Terme Achilliane',
     description: 'Ingresso combinato al Museo Diocesano e al percorso archeologico sotterraneo.',
     category: 'museum',
@@ -104,6 +114,7 @@ const CATANIA_EVENTS: SeedEventInput[] = [
 
   // --- VENUE (3) ---
   {
+    slug: 'terrazza-via-etnea',
     title: 'Rooftop Tasting Vista Etna',
     description: 'Degustazione di vini vulcanici DOC e prodotti locali su terrazza panoramica.',
     category: 'venue',
@@ -113,6 +124,7 @@ const CATANIA_EVENTS: SeedEventInput[] = [
     durationHours: 4,
   },
   {
+    slug: 'pescheria-street-food',
     title: 'Street Food & Mercato Storico',
     description: 'Serata gastronomica tra i banchi storici della Pescheria e Piazza Duomo.',
     category: 'venue',
@@ -122,6 +134,7 @@ const CATANIA_EVENTS: SeedEventInput[] = [
     durationHours: 5,
   },
   {
+    slug: 'ognina-craft-beer',
     title: 'Tramonto & Craft Beer a Ognina',
     description: 'Birre artigianali siciliane e musica chill sul lungomare roccioso di Ognina.',
     category: 'venue',
@@ -141,29 +154,39 @@ async function runSeed(): Promise<void> {
   await connectDatabase(env.mongodbUri);
 
   const now = Date.now();
-  const docs = CATANIA_EVENTS.map((item) => {
+  const operations = CATANIA_EVENTS.map((item) => {
     const startAt = new Date(now + item.startsInHours * 3600 * 1000);
     const endAt = new Date(startAt.getTime() + item.durationHours * 3600 * 1000);
+    const externalId = `seed:catania:${item.slug}`;
 
     return {
-      title: item.title,
-      description: item.description,
-      category: item.category,
-      venueName: item.venueName,
-      location: {
-        type: 'Point' as const,
-        coordinates: item.coordinates,
+      updateOne: {
+        filter: { source: 'seed' as const, externalId },
+        update: {
+          $set: {
+            title: item.title,
+            description: item.description,
+            category: item.category,
+            venueName: item.venueName,
+            location: {
+              type: 'Point' as const,
+              coordinates: item.coordinates,
+            },
+            startAt,
+            endAt,
+            source: 'seed' as const,
+            externalId,
+          },
+        },
+        upsert: true,
       },
-      startAt,
-      endAt,
     };
   });
 
-  const deleted = await EventModel.deleteMany({});
-  const inserted = await EventModel.insertMany(docs);
+  const result = await EventModel.bulkWrite(operations, { ordered: false });
 
   console.log(
-    `[seed] Rimossi ${deleted.deletedCount} eventi precedenti e inseriti ${inserted.length} eventi a Catania.`
+    `[seed] Seed Catania completato (upserted: ${result.upsertedCount}, updated: ${result.modifiedCount}).`
   );
 
   await mongoose.disconnect();

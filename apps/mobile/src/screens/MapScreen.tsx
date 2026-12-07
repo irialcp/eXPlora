@@ -213,7 +213,9 @@ export function MapScreen() {
               pinColor={meta.color}
               zIndex={isSelected ? 10 : 1}
               title={event.title}
-              description={`${meta.label} · ${event.venueName}`}
+              description={`${meta.label} · ${
+                event.source === 'osm' && event.address ? event.address : event.venueName
+              }`}
               onPress={() => handleSelectMarker(event, index)}
               onCalloutPress={() => navigation.navigate('EventDetail', { event })}
             />
@@ -405,12 +407,14 @@ export function MapScreen() {
                     {item.title}
                   </Text>
                   <Text style={styles.cardVenue} numberOfLines={1}>
-                    {item.venueName}
+                    {item.source === 'osm' ? (item.address ?? 'Catania') : item.venueName}
                   </Text>
 
                   <View style={styles.cardFooterRow}>
                     <Text style={styles.cardTime} numberOfLines={1}>
-                      {formatEventStartShort(item.startAt)}
+                      {item.source === 'osm'
+                        ? (item.openingHours ?? 'Orari non indicati')
+                        : formatEventStartShort(item.startAt)}
                     </Text>
                     <Pressable
                       style={[styles.detailCta, { backgroundColor: meta.badgeBg }]}

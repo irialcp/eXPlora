@@ -13,6 +13,8 @@ export const env = {
   mongodbUri: process.env.MONGODB_URI?.trim() || '',
   jwtSecret: process.env.JWT_SECRET?.trim() || '',
   jwtExpiresIn: '7d',
+  adminApiKey: process.env.ADMIN_API_KEY?.trim() || '',
+  geoapifyApiKey: process.env.GEOAPIFY_API_KEY?.trim() || '',
 } as const;
 
 export function requireJwtSecret(): string {

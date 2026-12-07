@@ -1,4 +1,4 @@
-import type { EventCategory, EventDTO, GeoPoint, UserDTO } from '@explora/shared';
+import type { EventCategory, EventDTO, EventSource, GeoPoint, UserDTO } from '@explora/shared';
 import type { EventDocument } from '../models/Event';
 import type { UserDocument } from '../models/User';
 
@@ -8,9 +8,14 @@ export interface LeanEventRecord {
   description: string;
   category: EventCategory;
   venueName: string;
+  address?: string;
+  openingHours?: string;
+  website?: string;
   location: GeoPoint;
   startAt: Date | string;
   endAt: Date | string;
+  source?: EventSource;
+  externalId?: string;
   distanceMeters?: number;
 }
 
@@ -18,6 +23,7 @@ export function toUserDTO(user: UserDocument): UserDTO {
   return {
     id: String(user._id),
     email: user.email,
+    points: user.points ?? 0,
     preferences: {
       categories: [...user.preferences.categories],
       onboardingCompleted: user.preferences.onboardingCompleted,
@@ -41,6 +47,21 @@ export function toEventDTO(event: EventDocument | LeanEventRecord): EventDTO {
     endAt: new Date(event.endAt).toISOString(),
   };
 
+  if (event.address) {
+    dto.address = event.address;
+  }
+  if (event.openingHours) {
+    dto.openingHours = event.openingHours;
+  }
+  if (event.website) {
+    dto.website = event.website;
+  }
+  if (event.source) {
+    dto.source = event.source;
+  }
+  if (event.externalId) {
+    dto.externalId = event.externalId;
+  }
   if ('distanceMeters' in event && typeof event.distanceMeters === 'number') {
     dto.distanceMeters = Math.round(event.distanceMeters);
   }

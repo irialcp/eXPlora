@@ -1,7 +1,16 @@
 import { Router, type Response } from 'express';
 import mongoose from 'mongoose';
-import type { ApiErrorResponse, EventDTO, NearbyEventsResponse } from '@explora/shared';
+import { z } from 'zod';
+import {
+  EVENT_TIME_FILTERS,
+  type ApiErrorResponse,
+  type CheckInResponse,
+  type EventDTO,
+  type EventTimeFilter,
+  type NearbyEventsResponse,
+} from '@explora/shared';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth';
+import { CheckInModel } from '../models/CheckIn';
 import { EventModel } from '../models/Event';
 import { UserModel } from '../models/User';
 import { asyncHandler } from '../utils/asyncHandler';
@@ -10,6 +19,41 @@ import { toEventDTO, type LeanEventRecord } from '../utils/mappers';
 const DEFAULT_RADIUS_METERS = 5000;
 const MIN_RADIUS_METERS = 100;
 const MAX_RADIUS_METERS = 50000;
+const MAX_CHECKIN_DISTANCE_METERS = 100;
+const BASE_CHECKIN_POINTS = 50;
+const FIRST_CHECKIN_BONUS_POINTS = 25;
+const EARTH_RADIUS_METERS = 6371000;
+const VALID_TIME_FILTER_SET = new Set<string>(EVENT_TIME_FILTERS);
+
+const checkInBodySchema = z.object({
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+});
+
+function haversineDistanceMeters(
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number
+): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return EARTH_RADIUS_METERS * c;
+}
+
+function isMongoDuplicateKeyError(err: unknown): boolean {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    'code' in err &&
+    (err as { code?: unknown }).code === 11000
+  );
+}
 
 export const eventsRouter = Router();
 
@@ -21,6 +65,36 @@ function parseNumberParam(raw: unknown): number | null {
   }
   const value = Number(raw);
   return Number.isFinite(value) ? value : null;
+}
+
+function buildTimeMatchFilter(timeFilter: EventTimeFilter, now: Date): Record<string, unknown> {
+  if (timeFilter === 'now') {
+    return {
+      startAt: { $lte: now },
+      endAt: { $gte: now },
+    };
+  }
+
+  if (timeFilter === 'today') {
+    const endOfToday = new Date(now);
+    endOfToday.setHours(23, 59, 59, 999);
+    return {
+      startAt: { $lte: endOfToday },
+      endAt: { $gte: now },
+    };
+  }
+
+  if (timeFilter === 'week') {
+    const sevenDaysLater = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+    return {
+      startAt: { $lte: sevenDaysLater },
+      endAt: { $gte: now },
+    };
+  }
+
+  return {
+    endAt: { $gte: now },
+  };
 }
 
 eventsRouter.get(
@@ -37,6 +111,20 @@ eventsRouter.get(
         });
         return;
       }
+
+      const rawTimeFilter =
+        typeof req.query.timeFilter === 'string' && req.query.timeFilter.trim() !== ''
+          ? req.query.timeFilter.trim()
+          : 'all';
+
+      if (!VALID_TIME_FILTER_SET.has(rawTimeFilter)) {
+        res.status(400).json({
+          error: `timeFilter deve essere uno tra: ${EVENT_TIME_FILTERS.join(', ')}`,
+          code: 'INVALID_TIME_FILTER',
+        });
+        return;
+      }
+      const timeFilter = rawTimeFilter as EventTimeFilter;
 
       const parsedRadius = parseNumberParam(req.query.radiusMeters);
       const radiusMeters =
@@ -57,7 +145,7 @@ eventsRouter.get(
       const filteredByPreferences = !includeAll && preferredCategories.length > 0;
 
       const matchQuery: Record<string, unknown> = {
-        endAt: { $gte: new Date() },
+        ...buildTimeMatchFilter(timeFilter, new Date()),
       };
 
       if (filteredByPreferences) {
@@ -89,6 +177,7 @@ eventsRouter.get(
           count: events.length,
           radiusMeters,
           filteredByPreferences,
+          timeFilter,
         },
       });
     }
@@ -112,4 +201,112 @@ eventsRouter.get(
 
     res.status(200).json(toEventDTO(event));
   })
+);
+
+eventsRouter.post(
+  '/:id/checkin',
+  asyncHandler<AuthenticatedRequest>(
+    async (req, res: Response<CheckInResponse | ApiErrorResponse>) => {
+      const eventId = String(req.params.id);
+      if (!mongoose.isValidObjectId(eventId)) {
+        res.status(400).json({ error: 'ID evento non valido.', code: 'INVALID_ID' });
+        return;
+      }
+
+      const parsed = checkInBodySchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        res.status(400).json({
+          error: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
+          code: 'VALIDATION_ERROR',
+        });
+        return;
+      }
+
+      const event = await EventModel.findById(eventId).lean<LeanEventRecord>();
+      if (!event) {
+        res.status(404).json({ error: 'Evento non trovato.', code: 'EVENT_NOT_FOUND' });
+        return;
+      }
+
+      const [eventLng, eventLat] = event.location.coordinates;
+      const rawDistance = haversineDistanceMeters(
+        parsed.data.lat,
+        parsed.data.lng,
+        eventLat,
+        eventLng
+      );
+      const distanceMeters = Math.round(rawDistance);
+
+      if (rawDistance > MAX_CHECKIN_DISTANCE_METERS) {
+        res.status(400).json({
+          error: `Sei troppo lontano (distanza: ${distanceMeters} m, massimo ${MAX_CHECKIN_DISTANCE_METERS} m).`,
+          code: 'TOO_FAR',
+          distanceMeters,
+        });
+        return;
+      }
+
+      const alreadyCheckedIn = await CheckInModel.exists({
+        userId: req.userId,
+        eventId,
+      });
+      if (alreadyCheckedIn) {
+        res.status(409).json({
+          error: 'Hai già fatto check-in per questo evento.',
+          code: 'ALREADY_CHECKED_IN',
+        });
+        return;
+      }
+
+      const hasAnyCheckInOnEvent = Boolean(await CheckInModel.exists({ eventId }));
+      const isFirstCheckIn = !hasAnyCheckInOnEvent;
+      const pointsAwarded = isFirstCheckIn
+        ? BASE_CHECKIN_POINTS + FIRST_CHECKIN_BONUS_POINTS
+        : BASE_CHECKIN_POINTS;
+
+      let createdCheckIn;
+      try {
+        createdCheckIn = await CheckInModel.create({
+          userId: req.userId,
+          eventId,
+          pointsAwarded,
+          isFirstCheckIn,
+        });
+      } catch (err) {
+        if (isMongoDuplicateKeyError(err)) {
+          res.status(409).json({
+            error: 'Hai già fatto check-in per questo evento.',
+            code: 'ALREADY_CHECKED_IN',
+          });
+          return;
+        }
+        throw err;
+      }
+
+      const updatedUser = await UserModel.findByIdAndUpdate(
+        req.userId,
+        { $inc: { points: pointsAwarded } },
+        { new: true }
+      )
+        .select('points')
+        .lean();
+
+      const totalPoints = updatedUser?.points ?? pointsAwarded;
+
+      res.status(201).json({
+        checkIn: {
+          id: String(createdCheckIn._id),
+          eventId: String(event._id),
+          eventTitle: event.title,
+          eventCategory: event.category,
+          pointsAwarded,
+          isFirstCheckIn,
+          createdAt: createdCheckIn.createdAt.toISOString(),
+        },
+        pointsAwarded,
+        isFirstCheckIn,
+        totalPoints,
+      });
+    }
+  )
 );

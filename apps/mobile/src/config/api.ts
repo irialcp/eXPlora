@@ -13,12 +13,14 @@ export const API_BASE_URL = (rawApiUrl || 'http://localhost:4000').replace(/\/+$
 export class ApiError extends Error {
   status: number;
   code?: string;
+  distanceMeters?: number;
 
-  constructor(message: string, status: number, code?: string) {
+  constructor(message: string, status: number, code?: string, distanceMeters?: number) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
+    this.distanceMeters = distanceMeters;
   }
 }
 
@@ -72,7 +74,8 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     throw new ApiError(
       errBody?.error || `Errore HTTP ${response.status}`,
       response.status,
-      errBody?.code
+      errBody?.code,
+      errBody?.distanceMeters
     );
   }
 

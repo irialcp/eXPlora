@@ -4,6 +4,7 @@ import { EVENT_CATEGORIES, type UserPreferences } from '@explora/shared';
 export interface UserDocument extends Document {
   email: string;
   passwordHash: string;
+  points: number;
   preferences: UserPreferences;
   createdAt: Date;
   updatedAt: Date;
@@ -36,6 +37,11 @@ const userSchema = new Schema<UserDocument>(
     passwordHash: {
       type: String,
       required: true,
+    },
+    points: {
+      type: Number,
+      default: 0,
+      min: 0,
     },
     preferences: {
       type: userPreferencesSchema,
