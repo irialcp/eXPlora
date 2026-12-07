@@ -7,7 +7,14 @@ export const EVENT_CATEGORIES = ['concert', 'nightlife', 'museum', 'venue'] as c
 
 export type EventCategory = (typeof EVENT_CATEGORIES)[number];
 
-export const EVENT_SOURCES = ['seed', 'osm', 'geoapify', 'ticketmaster', 'manual'] as const;
+export const EVENT_SOURCES = [
+  'seed',
+  'osm',
+  'geoapify',
+  'instagram_ai',
+  'ticketmaster',
+  'manual',
+] as const;
 
 export type EventSource = (typeof EVENT_SOURCES)[number];
 
@@ -129,6 +136,44 @@ export type AdminSyncGeoapifyResponse = AdminSyncOsmResponse;
 export interface AdminDeleteSeedResponse {
   deletedCount: number;
 }
+
+export interface ExtractedAiEvent {
+  title: string;
+  description: string;
+  category: EventCategory;
+  venueName: string;
+  address: string | null;
+  city: string;
+  startTimeIso: string;
+  endTimeIso: string;
+}
+
+export interface GeocodedLocation {
+  lat: number;
+  lng: number;
+  displayName: string;
+}
+
+export interface AdminIngestAiRequest {
+  text?: string;
+  imageBase64?: string;
+  imageMimeType?: string;
+  sourceUrl?: string;
+  cityHint?: string;
+  dryRun?: boolean;
+}
+
+export type AdminIngestAiResponse =
+  | {
+      dryRun: true;
+      extracted: ExtractedAiEvent;
+      geocoded: GeocodedLocation;
+    }
+  | {
+      event: EventDTO;
+      extracted: ExtractedAiEvent;
+      geocoded: GeocodedLocation;
+    };
 
 export interface CheckInDTO {
   id: string;

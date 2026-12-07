@@ -1,19 +1,24 @@
+import crypto from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import {
   EVENT_CATEGORIES,
   EVENT_SOURCES,
   type AdminDeleteSeedResponse,
+  type AdminIngestAiResponse,
   type AdminSyncGeoapifyResponse,
   type AdminSyncOsmResponse,
   type ApiErrorResponse,
   type EventCategory,
   type EventDTO,
   type EventSource,
+  type ExtractedAiEvent,
 } from '@explora/shared';
 import { env } from '../config/env';
 import { requireAdminKey } from '../middleware/adminAuth';
 import { EventModel } from '../models/Event';
+import { extractEventFromPost } from '../services/aiEventExtractor';
+import { geocodeEventVenue } from '../services/geocoder';
 import { asyncHandler } from '../utils/asyncHandler';
 import { toEventDTO } from '../utils/mappers';
 
@@ -567,6 +572,133 @@ adminRouter.post(
 
       const result = await upsertSyncedEvents(syncedItems);
       res.status(200).json(result);
+    }
+  )
+);
+
+const ingestAiSchema = z
+  .object({
+    text: z.string().trim().min(1).optional(),
+    imageBase64: z.string().trim().min(1).optional(),
+    imageMimeType: z.string().trim().min(1).optional(),
+    sourceUrl: z.string().trim().url('sourceUrl deve essere un URL valido').optional(),
+    cityHint: z.string().trim().min(1).optional(),
+    dryRun: z.boolean().optional().default(false),
+  })
+  .refine((data) => Boolean(data.text || data.imageBase64), {
+    message: 'Fornisci almeno uno tra text e imageBase64.',
+  });
+
+function buildInstagramExternalId(extracted: ExtractedAiEvent, sourceUrl?: string): string {
+  if (sourceUrl) {
+    const normalizedUrl = sourceUrl.trim().replace(/\/+$/, '');
+    return `ig:url:${normalizedUrl}`;
+  }
+  const fingerprint = `${extracted.title.toLowerCase()}|${extracted.startTimeIso}|${extracted.venueName.toLowerCase()}`;
+  const hash = crypto.createHash('sha256').update(fingerprint).digest('hex').slice(0, 24);
+  return `ig:hash:${hash}`;
+}
+
+adminRouter.post(
+  '/ingest/ai',
+  asyncHandler(
+    async (
+      req: Request,
+      res: Response<
+        AdminIngestAiResponse | (ApiErrorResponse & { extracted?: ExtractedAiEvent })
+      >
+    ) => {
+      if (!env.geminiApiKey) {
+        res.status(500).json({
+          error: 'GEMINI_API_KEY non configurata in apps/backend/.env.',
+          code: 'GEMINI_KEY_MISSING',
+        });
+        return;
+      }
+
+      const parsed = ingestAiSchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        res.status(400).json({
+          error: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
+          code: 'VALIDATION_ERROR',
+        });
+        return;
+      }
+
+      const { text, imageBase64, imageMimeType, sourceUrl, cityHint, dryRun } = parsed.data;
+
+      let extracted: ExtractedAiEvent;
+      try {
+        extracted = await extractEventFromPost({
+          text,
+          imageBase64,
+          imageMimeType,
+          cityHint,
+        });
+      } catch (err) {
+        res.status(502).json({
+          error:
+            err instanceof Error
+              ? err.message
+              : 'Errore durante l\'estrazione dell\'evento con Gemini.',
+          code: 'AI_EXTRACTION_ERROR',
+        });
+        return;
+      }
+
+      const geocoded = await geocodeEventVenue(
+        extracted.venueName,
+        extracted.address,
+        extracted.city
+      );
+
+      if (!geocoded) {
+        res.status(422).json({
+          error: `Impossibile geocodificare il luogo "${extracted.venueName}" (${extracted.city}).`,
+          code: 'GEOCODING_FAILED',
+          extracted,
+        });
+        return;
+      }
+
+      if (dryRun) {
+        res.status(200).json({
+          dryRun: true,
+          extracted,
+          geocoded,
+        });
+        return;
+      }
+
+      const externalId = buildInstagramExternalId(extracted, sourceUrl);
+      const saved = await EventModel.findOneAndUpdate(
+        { source: 'instagram_ai', externalId },
+        {
+          $set: {
+            title: extracted.title,
+            description: extracted.description,
+            category: extracted.category,
+            venueName: extracted.venueName,
+            address: extracted.address ?? geocoded.displayName,
+            ...(sourceUrl ? { website: sourceUrl } : {}),
+            location: {
+              type: 'Point' as const,
+              coordinates: [geocoded.lng, geocoded.lat] as [number, number],
+            },
+            startAt: new Date(extracted.startTimeIso),
+            endAt: new Date(extracted.endTimeIso),
+            source: 'instagram_ai' as const,
+            externalId,
+          },
+        },
+        { upsert: true, new: true, runValidators: true }
+      );
+
+      res.status(201).json({
+        event: toEventDTO(saved),
+        extracted,
+        geocoded,
+      });
     }
   )
 );

@@ -15,6 +15,7 @@ export const env = {
   jwtExpiresIn: '7d',
   adminApiKey: process.env.ADMIN_API_KEY?.trim() || '',
   geoapifyApiKey: process.env.GEOAPIFY_API_KEY?.trim() || '',
+  geminiApiKey: process.env.GEMINI_API_KEY?.trim() || '',
 } as const;
 
 export function requireJwtSecret(): string {
