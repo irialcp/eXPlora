@@ -10,7 +10,8 @@
     "build:shared": "npm --workspace=@explora/shared run build",
     "build:backend": "npm run build:shared && npm --workspace=@explora/backend run build",
     "typecheck": "npm run build:shared && npm run typecheck --workspaces --if-present",
-    "dev:backend": "npm --workspace=@explora/backend run dev"
+    "dev:backend": "npm --workspace=@explora/backend run dev",
+    "seed:backend": "npm --workspace=@explora/backend run seed"
   },
   "devDependencies": {
     "typescript": "^5.5.3"

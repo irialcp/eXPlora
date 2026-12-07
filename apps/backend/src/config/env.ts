@@ -12,4 +12,12 @@ export const env = {
   port: parsePort(process.env.PORT),
   mongodbUri: process.env.MONGODB_URI?.trim() || '',
   jwtSecret: process.env.JWT_SECRET?.trim() || '',
+  jwtExpiresIn: '7d',
 } as const;
+
+export function requireJwtSecret(): string {
+  if (!env.jwtSecret) {
+    throw new Error('JWT_SECRET non configurato in apps/backend/.env');
+  }
+  return env.jwtSecret;
+}

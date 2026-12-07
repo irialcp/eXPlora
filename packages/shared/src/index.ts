@@ -52,6 +52,30 @@ export interface NearbyEventsQuery {
   includeAll?: boolean;
 }
 
+export interface RegisterRequest {
+  email: string;
+  password: string;
+}
+
+export interface LoginRequest {
+  email: string;
+  password: string;
+}
+
+export interface UpdatePreferencesRequest {
+  categories?: EventCategory[];
+  onboardingCompleted?: boolean;
+}
+
+export interface NearbyEventsResponse {
+  events: EventDTO[];
+  meta: {
+    count: number;
+    radiusMeters: number;
+    filteredByPreferences: boolean;
+  };
+}
+
 export interface ApiErrorResponse {
   error: string;
   code?: string;

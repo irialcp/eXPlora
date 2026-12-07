@@ -2,6 +2,9 @@ import cors from 'cors';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import type { ApiErrorResponse } from '@explora/shared';
 import { getDatabaseStatus } from './config/db';
+import { authRouter } from './routes/auth';
+import { eventsRouter } from './routes/events';
+import { meRouter } from './routes/me';
 
 export function createApp() {
   const app = express();
@@ -17,6 +20,10 @@ export function createApp() {
       timestamp: new Date().toISOString(),
     });
   });
+
+  app.use('/auth', authRouter);
+  app.use('/me', meRouter);
+  app.use('/events', eventsRouter);
 
   app.use((_req: Request, res: Response<ApiErrorResponse>) => {
     res.status(404).json({ error: 'Endpoint non trovato', code: 'NOT_FOUND' });
