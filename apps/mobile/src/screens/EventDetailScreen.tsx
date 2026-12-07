@@ -16,10 +16,10 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { ApiError } from '../config/api';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import type { RootStackParamList } from '../navigation/types';
 import { checkInEvent } from '../services/api';
-import { CATEGORY_META, formatDistance, formatEventTimeRange } from '../utils/categories';
-import { THEME } from '../utils/theme';
+import { formatDistance, formatEventTimeRange, getCategoryMeta } from '../utils/categories';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'EventDetail'>;
 
@@ -32,8 +32,9 @@ export function EventDetailScreen({ route }: Props) {
   const { event } = route.params;
   const insets = useSafeAreaInsets();
   const { token, refreshUser } = useAuth();
+  const { theme, mode } = useTheme();
   const [lng, lat] = event.location.coordinates;
-  const meta = CATEGORY_META[event.category];
+  const meta = getCategoryMeta(event.category, mode);
 
   const [checkingIn, setCheckingIn] = useState(false);
   const [checkedIn, setCheckedIn] = useState(false);
@@ -130,8 +131,10 @@ export function EventDetailScreen({ route }: Props) {
     }
   };
 
+  const checkInBtnTextColor = mode === 'night' ? '#0B0D10' : '#FFFFFF';
+
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { backgroundColor: theme.colors.canvas }]}>
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[
@@ -140,71 +143,134 @@ export function EventDetailScreen({ route }: Props) {
         ]}
       >
         {/* Header visivo */}
-        <View style={styles.heroCard}>
+        <View
+          style={[
+            styles.heroCard,
+            {
+              backgroundColor: theme.colors.surface,
+              borderColor: theme.colors.border,
+              borderRadius: theme.radii.card,
+            },
+            theme.shadows.card,
+          ]}
+        >
           <View style={styles.topRow}>
-            <View style={[styles.badge, { backgroundColor: meta.badgeBg }]}>
+            <View
+              style={[
+                styles.badge,
+                { backgroundColor: meta.badgeBg, borderRadius: theme.radii.pill },
+              ]}
+            >
               <Text style={styles.badgeEmoji}>{meta.emoji}</Text>
               <Text style={[styles.badgeText, { color: meta.color }]}>{meta.label}</Text>
             </View>
 
             {event.distanceMeters !== undefined ? (
-              <View style={styles.distancePill}>
-                <Ionicons name="walk-outline" size={13} color={THEME.textSecondary} />
-                <Text style={styles.distanceText}>
+              <View
+                style={[
+                  styles.distancePill,
+                  {
+                    backgroundColor: theme.colors.inputBg,
+                    borderColor: theme.colors.border,
+                    borderRadius: theme.radii.pill,
+                  },
+                ]}
+              >
+                <Ionicons name="walk-outline" size={13} color={theme.colors.textSecondary} />
+                <Text style={[styles.distanceText, { color: theme.colors.textSecondary }]}>
                   {formatDistance(event.distanceMeters)}
                 </Text>
               </View>
             ) : null}
           </View>
 
-          <Text style={styles.title}>{event.title}</Text>
+          <Text style={[styles.title, { color: theme.colors.textPrimary }]}>{event.title}</Text>
 
           <View style={styles.metaList}>
             <View style={styles.metaRow}>
               <Ionicons name="location-outline" size={16} color={meta.color} />
               <View style={styles.metaTextStack}>
-                <Text style={styles.metaText}>{event.venueName}</Text>
+                <Text style={[styles.metaText, { color: theme.colors.textSecondary }]}>
+                  {event.venueName}
+                </Text>
                 {event.address ? (
-                  <Text style={styles.addressSubtext}>{event.address}</Text>
+                  <Text style={[styles.addressSubtext, { color: theme.colors.textMuted }]}>
+                    {event.address}
+                  </Text>
                 ) : null}
               </View>
             </View>
             <View style={styles.metaRow}>
               <Ionicons name="time-outline" size={16} color={meta.color} />
-              <Text style={styles.metaText}>{scheduleLabel}</Text>
+              <Text style={[styles.metaText, { color: theme.colors.textSecondary }]}>
+                {scheduleLabel}
+              </Text>
             </View>
           </View>
 
           {event.website ? (
             <Pressable
-              style={({ pressed }) => [styles.websiteBtn, pressed && styles.pressed]}
+              style={({ pressed }) => [
+                styles.websiteBtn,
+                {
+                  backgroundColor: theme.colors.inputBg,
+                  borderColor: theme.colors.border,
+                  borderRadius: theme.radii.pill,
+                },
+                pressed && styles.pressed,
+              ]}
               onPress={openWebsite}
             >
-              <Ionicons name="globe-outline" size={15} color={THEME.textSecondary} />
-              <Text style={styles.websiteBtnText}>Visita sito web</Text>
-              <Ionicons name="open-outline" size={14} color={THEME.textMuted} />
+              <Ionicons name="globe-outline" size={15} color={theme.colors.textSecondary} />
+              <Text style={[styles.websiteBtnText, { color: theme.colors.textPrimary }]}>
+                Visita sito web
+              </Text>
+              <Ionicons name="open-outline" size={14} color={theme.colors.textMuted} />
             </Pressable>
           ) : null}
         </View>
 
         {/* Descrizione */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>L'evento</Text>
-          <Text style={styles.description}>{event.description}</Text>
+        <View
+          style={[
+            styles.section,
+            {
+              backgroundColor: theme.colors.surface,
+              borderColor: theme.colors.border,
+              borderRadius: theme.radii.card,
+            },
+            theme.shadows.card,
+          ]}
+        >
+          <Text style={[styles.sectionTitle, { color: theme.colors.textMuted }]}>L'evento</Text>
+          <Text style={[styles.description, { color: theme.colors.textPrimary }]}>
+            {event.description}
+          </Text>
         </View>
 
         {/* Mini-mappa */}
-        <View style={styles.mapSection}>
+        <View
+          style={[
+            styles.mapSection,
+            {
+              backgroundColor: theme.colors.surface,
+              borderColor: theme.colors.border,
+              borderRadius: theme.radii.card,
+            },
+            theme.shadows.card,
+          ]}
+        >
           <View style={styles.mapHeader}>
-            <Text style={styles.sectionTitle}>Posizione</Text>
-            <Text style={styles.coordsText}>
+            <Text style={[styles.sectionTitle, { color: theme.colors.textMuted }]}>Posizione</Text>
+            <Text style={[styles.coordsText, { color: theme.colors.textMuted }]}>
               {lat.toFixed(4)}, {lng.toFixed(4)}
             </Text>
           </View>
-          <View style={styles.mapCard}>
+          <View style={[styles.mapCard, { borderColor: theme.colors.border }]}>
             <MapView
               style={styles.miniMap}
-              userInterfaceStyle="dark"
+              mapType={theme.map.appleMapType}
+              userInterfaceStyle={theme.map.userInterfaceStyle}
               initialRegion={{
                 latitude: lat,
                 longitude: lng,
@@ -226,24 +292,38 @@ export function EventDetailScreen({ route }: Props) {
       <View
         style={[
           styles.bottomBar,
-          { paddingBottom: Math.max(insets.bottom, 16) },
+          {
+            paddingBottom: Math.max(insets.bottom, 16),
+            backgroundColor: theme.colors.overlaySurface,
+            borderTopColor: theme.colors.border,
+          },
         ]}
       >
         {feedback ? (
           <View
             style={[
               styles.feedbackBox,
-              feedback.type === 'success' && styles.feedbackSuccess,
-              feedback.type === 'error' && styles.feedbackError,
-              feedback.type === 'info' && styles.feedbackInfo,
+              { borderRadius: theme.radii.input },
+              feedback.type === 'success' && {
+                backgroundColor: theme.colors.accentCheckinSoft,
+                borderColor: theme.colors.accentCheckin,
+              },
+              feedback.type === 'error' && {
+                backgroundColor: theme.colors.dangerSoft,
+                borderColor: theme.colors.danger,
+              },
+              feedback.type === 'info' && {
+                backgroundColor: theme.colors.surfaceElevated,
+                borderColor: theme.colors.border,
+              },
             ]}
           >
             <Text
               style={[
                 styles.feedbackText,
-                feedback.type === 'success' && styles.feedbackSuccessText,
-                feedback.type === 'error' && styles.feedbackErrorText,
-                feedback.type === 'info' && styles.feedbackInfoText,
+                feedback.type === 'success' && { color: theme.colors.accentCheckinText },
+                feedback.type === 'error' && { color: theme.colors.dangerText },
+                feedback.type === 'info' && { color: theme.colors.textPrimary },
               ]}
             >
               {feedback.message}
@@ -254,7 +334,14 @@ export function EventDetailScreen({ route }: Props) {
         <Pressable
           style={({ pressed }) => [
             styles.checkInBtn,
-            checkedIn && styles.checkInBtnCompleted,
+            {
+              backgroundColor: checkedIn
+                ? theme.colors.accentCheckinSoft
+                : theme.colors.accentCheckin,
+              borderColor: theme.colors.accentCheckin,
+              borderWidth: checkedIn ? 1 : 0,
+              borderRadius: theme.radii.input,
+            },
             checkingIn && styles.btnDisabled,
             pressed && !checkedIn && styles.pressed,
           ]}
@@ -262,18 +349,18 @@ export function EventDetailScreen({ route }: Props) {
           disabled={checkingIn || checkedIn}
         >
           {checkingIn ? (
-            <ActivityIndicator color={THEME.textPrimary} />
+            <ActivityIndicator color={checkInBtnTextColor} />
           ) : (
             <>
               <Ionicons
                 name={checkedIn ? 'checkmark-circle' : 'location'}
                 size={18}
-                color={checkedIn ? '#6EE7B7' : THEME.textPrimary}
+                color={checkedIn ? theme.colors.accentCheckinText : checkInBtnTextColor}
               />
               <Text
                 style={[
                   styles.checkInBtnText,
-                  checkedIn && styles.checkInBtnTextCompleted,
+                  { color: checkedIn ? theme.colors.accentCheckinText : checkInBtnTextColor },
                 ]}
               >
                 {checkedIn ? 'Check-in completato ✓' : 'Fai Check-in · +50 XP'}
@@ -283,11 +370,19 @@ export function EventDetailScreen({ route }: Props) {
         </Pressable>
 
         <Pressable
-          style={({ pressed }) => [styles.directionsBtn, pressed && styles.pressed]}
+          style={({ pressed }) => [
+            styles.directionsBtn,
+            {
+              backgroundColor: theme.colors.surface,
+              borderColor: theme.colors.border,
+              borderRadius: theme.radii.input,
+            },
+            pressed && styles.pressed,
+          ]}
           onPress={openDirections}
         >
-          <Ionicons name="navigate" size={17} color={THEME.textPrimary} />
-          <Text style={styles.directionsBtnText}>
+          <Ionicons name="navigate" size={17} color={theme.colors.textPrimary} />
+          <Text style={[styles.directionsBtnText, { color: theme.colors.textPrimary }]}>
             {Platform.OS === 'ios' ? 'Apri in Apple Maps' : 'Apri in Mappe'}
           </Text>
         </Pressable>
@@ -299,7 +394,6 @@ export function EventDetailScreen({ route }: Props) {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: THEME.bg,
   },
   scroll: {
     flex: 1,
@@ -309,10 +403,7 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   heroCard: {
-    backgroundColor: THEME.surface,
-    borderRadius: THEME.radiusCard,
     borderWidth: 1,
-    borderColor: THEME.border,
     padding: 20,
   },
   topRow: {
@@ -327,7 +418,6 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: THEME.radiusPill,
   },
   badgeEmoji: {
     fontSize: 13,
@@ -340,23 +430,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: THEME.inputBg,
     borderWidth: 1,
-    borderColor: THEME.border,
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: THEME.radiusPill,
   },
   distanceText: {
     fontSize: 12,
     fontWeight: '700',
-    color: THEME.textSecondary,
   },
   title: {
     fontSize: 28,
     lineHeight: 34,
     fontWeight: '800',
-    color: THEME.textPrimary,
     marginBottom: 16,
   },
   metaList: {
@@ -375,11 +460,9 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 14,
     fontWeight: '600',
-    color: THEME.textSecondary,
   },
   addressSubtext: {
     fontSize: 13,
-    color: THEME.textMuted,
   },
   websiteBtn: {
     marginTop: 16,
@@ -387,29 +470,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
-    backgroundColor: THEME.inputBg,
     borderWidth: 1,
-    borderColor: THEME.borderStrong,
-    borderRadius: THEME.radiusPill,
     paddingHorizontal: 14,
     paddingVertical: 8,
   },
   websiteBtnText: {
     fontSize: 13,
     fontWeight: '600',
-    color: THEME.textPrimary,
   },
   section: {
-    backgroundColor: THEME.surface,
-    borderRadius: THEME.radiusCard,
     borderWidth: 1,
-    borderColor: THEME.border,
     padding: 18,
   },
   sectionTitle: {
     fontSize: 11,
     fontWeight: '700',
-    color: THEME.textMuted,
     textTransform: 'uppercase',
     letterSpacing: 0.8,
     marginBottom: 8,
@@ -417,13 +492,9 @@ const styles = StyleSheet.create({
   description: {
     fontSize: 15,
     lineHeight: 23,
-    color: THEME.textPrimary,
   },
   mapSection: {
-    backgroundColor: THEME.surface,
-    borderRadius: THEME.radiusCard,
     borderWidth: 1,
-    borderColor: THEME.border,
     padding: 18,
   },
   mapHeader: {
@@ -434,7 +505,6 @@ const styles = StyleSheet.create({
   },
   coordsText: {
     fontSize: 11,
-    color: THEME.textMuted,
     fontWeight: '600',
   },
   mapCard: {
@@ -442,7 +512,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: THEME.border,
   },
   miniMap: {
     flex: 1,
@@ -455,73 +524,35 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingHorizontal: 18,
     gap: 10,
-    backgroundColor: 'rgba(11,14,20,0.96)',
     borderTopWidth: 1,
-    borderTopColor: THEME.border,
   },
   feedbackBox: {
-    borderRadius: THEME.radiusInput,
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderWidth: 1,
-  },
-  feedbackSuccess: {
-    backgroundColor: THEME.successSoft,
-    borderColor: 'rgba(16,185,129,0.35)',
-  },
-  feedbackError: {
-    backgroundColor: THEME.dangerSoft,
-    borderColor: 'rgba(244,63,94,0.35)',
-  },
-  feedbackInfo: {
-    backgroundColor: THEME.accentSoft,
-    borderColor: 'rgba(99,102,241,0.35)',
   },
   feedbackText: {
     fontSize: 13,
     fontWeight: '600',
     textAlign: 'center',
   },
-  feedbackSuccessText: {
-    color: '#6EE7B7',
-  },
-  feedbackErrorText: {
-    color: '#FDA4AF',
-  },
-  feedbackInfoText: {
-    color: '#C7D2FE',
-  },
   checkInBtn: {
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: THEME.success,
-    borderRadius: THEME.radiusInput,
     paddingVertical: 14,
   },
-  checkInBtnCompleted: {
-    backgroundColor: THEME.successSoft,
-    borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.45)',
-  },
   checkInBtnText: {
-    color: THEME.textPrimary,
     fontSize: 16,
     fontWeight: '800',
-  },
-  checkInBtnTextCompleted: {
-    color: '#6EE7B7',
   },
   directionsBtn: {
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: THEME.surface,
     borderWidth: 1,
-    borderColor: THEME.borderStrong,
-    borderRadius: THEME.radiusInput,
     paddingVertical: 13,
   },
   pressed: {
@@ -531,7 +562,6 @@ const styles = StyleSheet.create({
     opacity: 0.7,
   },
   directionsBtnText: {
-    color: THEME.textPrimary,
     fontSize: 15,
     fontWeight: '700',
   },

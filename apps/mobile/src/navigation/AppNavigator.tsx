@@ -1,48 +1,38 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import { DarkTheme, NavigationContainer } from '@react-navigation/native';
+import { DarkTheme, DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { AuthScreen } from '../screens/AuthScreen';
 import { EventDetailScreen } from '../screens/EventDetailScreen';
 import { MapScreen } from '../screens/MapScreen';
 import { OnboardingScreen } from '../screens/OnboardingScreen';
 import { ProfileScreen } from '../screens/ProfileScreen';
-import { THEME } from '../utils/theme';
 import type { MainTabParamList, RootStackParamList } from './types';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<MainTabParamList>();
 
-const EXPLORA_NAV_THEME = {
-  ...DarkTheme,
-  colors: {
-    ...DarkTheme.colors,
-    background: THEME.bg,
-    card: THEME.surface,
-    text: THEME.textPrimary,
-    border: THEME.border,
-    primary: THEME.accent,
-  },
-};
-
 function MainTabs() {
+  const { theme } = useTheme();
+
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
         headerShown: false,
-        tabBarActiveTintColor: THEME.textPrimary,
-        tabBarInactiveTintColor: THEME.textMuted,
+        tabBarActiveTintColor: theme.colors.accentLive,
+        tabBarInactiveTintColor: theme.colors.textMuted,
         tabBarStyle: {
-          backgroundColor: THEME.surface,
-          borderTopColor: THEME.border,
+          backgroundColor: theme.colors.tabBarBg,
+          borderTopColor: theme.colors.border,
           borderTopWidth: 1,
         },
         tabBarLabelStyle: {
           fontSize: 11,
-          fontWeight: '600',
+          fontWeight: '700',
         },
         tabBarIcon: ({ color, size, focused }) => {
           const iconName =
@@ -65,11 +55,27 @@ function MainTabs() {
 
 export function AppNavigator() {
   const { user, isLoading } = useAuth();
+  const { theme, mode } = useTheme();
+
+  const navTheme = useMemo(() => {
+    const base = mode === 'day' ? DefaultTheme : DarkTheme;
+    return {
+      ...base,
+      colors: {
+        ...base.colors,
+        background: theme.colors.canvas,
+        card: theme.colors.surface,
+        text: theme.colors.textPrimary,
+        border: theme.colors.border,
+        primary: theme.colors.accentLive,
+      },
+    };
+  }, [mode, theme]);
 
   if (isLoading) {
     return (
-      <View style={styles.loader}>
-        <ActivityIndicator size="large" color={THEME.accent} />
+      <View style={[styles.loader, { backgroundColor: theme.colors.canvas }]}>
+        <ActivityIndicator size="large" color={theme.colors.accentLive} />
       </View>
     );
   }
@@ -83,14 +89,14 @@ export function AppNavigator() {
   }
 
   return (
-    <NavigationContainer theme={EXPLORA_NAV_THEME}>
+    <NavigationContainer theme={navTheme}>
       <Stack.Navigator
         screenOptions={{
-          headerStyle: { backgroundColor: THEME.bg },
-          headerTintColor: THEME.textPrimary,
+          headerStyle: { backgroundColor: theme.colors.canvas },
+          headerTintColor: theme.colors.textPrimary,
           headerTitleStyle: { fontWeight: '700' },
           headerShadowVisible: false,
-          contentStyle: { backgroundColor: THEME.bg },
+          contentStyle: { backgroundColor: theme.colors.canvas },
         }}
       >
         <Stack.Screen
@@ -101,7 +107,7 @@ export function AppNavigator() {
         <Stack.Screen
           name="EventDetail"
           component={EventDetailScreen}
-          options={{ title: 'Dettaglio evento', headerBackTitle: 'Mappa' }}
+          options={{ title: 'Dettaglio', headerBackTitle: 'Mappa' }}
         />
       </Stack.Navigator>
     </NavigationContainer>
@@ -113,6 +119,5 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: THEME.bg,
   },
 });

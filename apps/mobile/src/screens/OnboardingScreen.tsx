@@ -4,10 +4,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { EventCategory } from '@explora/shared';
 import { CategorySelector } from '../components/CategorySelector';
 import { useAuth } from '../context/AuthContext';
-import { THEME } from '../utils/theme';
+import { useTheme } from '../context/ThemeContext';
 
 export function OnboardingScreen() {
   const { updatePreferences } = useAuth();
+  const { theme } = useTheme();
   const [selected, setSelected] = useState<EventCategory[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,24 +36,48 @@ export function OnboardingScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: theme.colors.canvas }]}>
       <View style={styles.container}>
         <View>
-          <Text style={styles.kicker}>BENVENUTO SU EXPLORA</Text>
-          <Text style={styles.title}>Cosa ti va di scoprire?</Text>
-          <Text style={styles.description}>
+          <Text style={[styles.kicker, { color: theme.colors.accentLive }]}>
+            BENVENUTO SU EXPLORA
+          </Text>
+          <Text style={[styles.title, { color: theme.colors.textPrimary }]}>
+            Cosa ti va di scoprire?
+          </Text>
+          <Text style={[styles.description, { color: theme.colors.textSecondary }]}>
             Seleziona una o più categorie per filtrare la mappa secondo i tuoi gusti. Puoi sempre
             cambiare idea dal tuo profilo o attivare "Tutti".
           </Text>
 
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>Categorie disponibili</Text>
+          <View
+            style={[
+              styles.card,
+              {
+                backgroundColor: theme.colors.surface,
+                borderColor: theme.colors.border,
+                borderRadius: theme.radii.card,
+              },
+              theme.shadows.card,
+            ]}
+          >
+            <Text style={[styles.cardTitle, { color: theme.colors.textMuted }]}>
+              CATEGORIE DISPONIBILI
+            </Text>
             <CategorySelector selected={selected} onChange={setSelected} disabled={saving} />
           </View>
 
           {error ? (
-            <View style={styles.errorBox}>
-              <Text style={styles.error}>{error}</Text>
+            <View
+              style={[
+                styles.errorBox,
+                {
+                  backgroundColor: theme.colors.dangerSoft,
+                  borderRadius: theme.radii.input,
+                },
+              ]}
+            >
+              <Text style={[styles.error, { color: theme.colors.dangerText }]}>{error}</Text>
             </View>
           ) : null}
         </View>
@@ -61,6 +86,10 @@ export function OnboardingScreen() {
           <Pressable
             style={({ pressed }) => [
               styles.primaryBtn,
+              {
+                backgroundColor: theme.colors.accentLive,
+                borderRadius: theme.radii.input,
+              },
               saving && styles.disabled,
               pressed && styles.pressed,
             ]}
@@ -68,16 +97,18 @@ export function OnboardingScreen() {
             disabled={saving}
           >
             {saving ? (
-              <ActivityIndicator color={THEME.textPrimary} />
+              <ActivityIndicator color={theme.colors.accentLiveText} />
             ) : (
-              <Text style={styles.primaryBtnText}>
+              <Text style={[styles.primaryBtnText, { color: theme.colors.accentLiveText }]}>
                 {selected.length > 0 ? 'Salva preferenze' : 'Continua senza filtri'}
               </Text>
             )}
           </Pressable>
 
           <Pressable style={styles.skipBtn} onPress={handleSkip} disabled={saving}>
-            <Text style={styles.skipBtnText}>Salta per ora</Text>
+            <Text style={[styles.skipBtnText, { color: theme.colors.textSecondary }]}>
+              Salta per ora
+            </Text>
           </Pressable>
         </View>
       </View>
@@ -88,7 +119,6 @@ export function OnboardingScreen() {
 const styles = StyleSheet.create({
   safe: {
     flex: 1,
-    backgroundColor: THEME.bg,
   },
   container: {
     flex: 1,
@@ -98,7 +128,6 @@ const styles = StyleSheet.create({
   kicker: {
     fontSize: 12,
     fontWeight: '700',
-    color: THEME.accent,
     letterSpacing: 1.1,
     marginTop: 12,
     marginBottom: 8,
@@ -106,38 +135,28 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 30,
     fontWeight: '800',
-    color: THEME.textPrimary,
     marginBottom: 10,
   },
   description: {
     fontSize: 15,
     lineHeight: 22,
-    color: THEME.textSecondary,
     marginBottom: 24,
   },
   card: {
-    backgroundColor: THEME.surface,
-    borderRadius: THEME.radiusCard,
     borderWidth: 1,
-    borderColor: THEME.border,
     padding: 18,
   },
   cardTitle: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700',
-    color: THEME.textMuted,
-    textTransform: 'uppercase',
     letterSpacing: 0.8,
     marginBottom: 14,
   },
   errorBox: {
-    backgroundColor: THEME.dangerSoft,
-    borderRadius: THEME.radiusInput,
     padding: 12,
     marginTop: 16,
   },
   error: {
-    color: '#FDA4AF',
     fontSize: 13,
   },
   actions: {
@@ -145,8 +164,6 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   primaryBtn: {
-    backgroundColor: THEME.accent,
-    borderRadius: THEME.radiusInput,
     paddingVertical: 15,
     alignItems: 'center',
   },
@@ -157,16 +174,14 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   primaryBtnText: {
-    color: THEME.textPrimary,
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: '800',
   },
   skipBtn: {
     paddingVertical: 12,
     alignItems: 'center',
   },
   skipBtnText: {
-    color: THEME.textSecondary,
     fontSize: 15,
     fontWeight: '600',
   },

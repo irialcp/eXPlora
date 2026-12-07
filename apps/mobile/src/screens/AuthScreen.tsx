@@ -11,11 +11,12 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
-import { THEME } from '../utils/theme';
+import { useTheme } from '../context/ThemeContext';
 
 export function AuthScreen() {
   const { login, register } = useAuth();
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const { theme, mode, toggleMode } = useTheme();
+  const [modeAuth, setModeAuth] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -31,7 +32,7 @@ export function AuthScreen() {
     setError(null);
     setSubmitting(true);
     try {
-      if (mode === 'login') {
+      if (modeAuth === 'login') {
         await login(trimmedEmail, password);
       } else {
         await register(trimmedEmail, password);
@@ -44,61 +45,121 @@ export function AuthScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: theme.colors.canvas }]}>
       <KeyboardAvoidingView
         style={styles.container}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
+        <View style={styles.topActionRow}>
+          <Pressable
+            onPress={toggleMode}
+            style={[
+              styles.themeToggle,
+              {
+                backgroundColor: theme.colors.surface,
+                borderColor: theme.colors.border,
+                borderRadius: theme.radii.pill,
+              },
+              theme.shadows.card,
+            ]}
+          >
+            <Text style={styles.themeToggleEmoji}>{mode === 'day' ? '☀️' : '🌙'}</Text>
+            <Text style={[styles.themeToggleLabel, { color: theme.colors.textSecondary }]}>
+              {mode === 'day' ? 'Giorno' : 'Notte'}
+            </Text>
+          </Pressable>
+        </View>
+
         <View style={styles.headerBlock}>
-          <Text style={styles.kicker}>ESPLORAZIONE URBANA</Text>
-          <Text style={styles.brand}>eXPlora</Text>
-          <Text style={styles.subtitle}>
-            {mode === 'login'
-              ? 'Accedi per scoprire cosa succede stasera intorno a te.'
+          <Text style={[styles.kicker, { color: theme.colors.accentLive }]}>
+            ESPLORAZIONE URBANA
+          </Text>
+          <Text style={[styles.brand, { color: theme.colors.textPrimary }]}>eXPlora</Text>
+          <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>
+            {modeAuth === 'login'
+              ? 'Accedi per scoprire cosa succede intorno a te.'
               : 'Crea il tuo profilo e personalizza la mappa della città.'}
           </Text>
         </View>
 
-        <View style={styles.card}>
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: theme.colors.surface,
+              borderColor: theme.colors.border,
+              borderRadius: theme.radii.card,
+            },
+            theme.shadows.card,
+          ]}
+        >
           <View style={styles.field}>
-            <Text style={styles.label}>Email</Text>
+            <Text style={[styles.label, { color: theme.colors.textSecondary }]}>Email</Text>
             <TextInput
-              style={styles.input}
+              style={[
+                styles.input,
+                {
+                  borderColor: theme.colors.border,
+                  borderRadius: theme.radii.input,
+                  color: theme.colors.textPrimary,
+                  backgroundColor: theme.colors.inputBg,
+                },
+              ]}
               value={email}
               onChangeText={setEmail}
               placeholder="nome@esempio.it"
-              placeholderTextColor={THEME.textMuted}
+              placeholderTextColor={theme.colors.textMuted}
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="email-address"
-              keyboardAppearance="dark"
+              keyboardAppearance={mode === 'night' ? 'dark' : 'light'}
               editable={!submitting}
             />
           </View>
 
           <View style={styles.field}>
-            <Text style={styles.label}>Password</Text>
+            <Text style={[styles.label, { color: theme.colors.textSecondary }]}>Password</Text>
             <TextInput
-              style={styles.input}
+              style={[
+                styles.input,
+                {
+                  borderColor: theme.colors.border,
+                  borderRadius: theme.radii.input,
+                  color: theme.colors.textPrimary,
+                  backgroundColor: theme.colors.inputBg,
+                },
+              ]}
               value={password}
               onChangeText={setPassword}
               placeholder="Minimo 6 caratteri"
-              placeholderTextColor={THEME.textMuted}
+              placeholderTextColor={theme.colors.textMuted}
               secureTextEntry
-              keyboardAppearance="dark"
+              keyboardAppearance={mode === 'night' ? 'dark' : 'light'}
               editable={!submitting}
             />
           </View>
 
           {error ? (
-            <View style={styles.errorBox}>
-              <Text style={styles.error}>{error}</Text>
+            <View
+              style={[
+                styles.errorBox,
+                {
+                  backgroundColor: theme.colors.dangerSoft,
+                  borderRadius: theme.radii.input,
+                },
+              ]}
+            >
+              <Text style={[styles.error, { color: theme.colors.dangerText }]}>{error}</Text>
             </View>
           ) : null}
 
           <Pressable
             style={({ pressed }) => [
               styles.primaryBtn,
+              {
+                backgroundColor: theme.colors.accentLive,
+                borderRadius: theme.radii.input,
+              },
               submitting && styles.btnDisabled,
               pressed && styles.pressed,
             ]}
@@ -106,10 +167,10 @@ export function AuthScreen() {
             disabled={submitting}
           >
             {submitting ? (
-              <ActivityIndicator color={THEME.textPrimary} />
+              <ActivityIndicator color={theme.colors.accentLiveText} />
             ) : (
-              <Text style={styles.primaryBtnText}>
-                {mode === 'login' ? 'Accedi' : 'Crea account'}
+              <Text style={[styles.primaryBtnText, { color: theme.colors.accentLiveText }]}>
+                {modeAuth === 'login' ? 'Accedi' : 'Crea account'}
               </Text>
             )}
           </Pressable>
@@ -118,12 +179,12 @@ export function AuthScreen() {
             style={styles.switchBtn}
             onPress={() => {
               setError(null);
-              setMode(mode === 'login' ? 'register' : 'login');
+              setModeAuth(modeAuth === 'login' ? 'register' : 'login');
             }}
             disabled={submitting}
           >
-            <Text style={styles.switchBtnText}>
-              {mode === 'login'
+            <Text style={[styles.switchBtnText, { color: theme.colors.textSecondary }]}>
+              {modeAuth === 'login'
                 ? 'Non hai un account? Registrati'
                 : 'Hai già un account? Accedi'}
             </Text>
@@ -137,12 +198,31 @@ export function AuthScreen() {
 const styles = StyleSheet.create({
   safe: {
     flex: 1,
-    backgroundColor: THEME.bg,
   },
   container: {
     flex: 1,
     justifyContent: 'center',
     padding: 20,
+  },
+  topActionRow: {
+    position: 'absolute',
+    top: 12,
+    right: 20,
+  },
+  themeToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderWidth: 1,
+  },
+  themeToggleEmoji: {
+    fontSize: 13,
+  },
+  themeToggleLabel: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   headerBlock: {
     marginBottom: 24,
@@ -151,31 +231,21 @@ const styles = StyleSheet.create({
   kicker: {
     fontSize: 12,
     fontWeight: '700',
-    color: THEME.accent,
     letterSpacing: 1.2,
     marginBottom: 6,
   },
   brand: {
     fontSize: 36,
     fontWeight: '800',
-    color: THEME.textPrimary,
     marginBottom: 8,
   },
   subtitle: {
     fontSize: 15,
     lineHeight: 22,
-    color: THEME.textSecondary,
   },
   card: {
-    backgroundColor: THEME.surface,
-    borderRadius: THEME.radiusCard,
     borderWidth: 1,
-    borderColor: THEME.border,
     padding: 22,
-    shadowColor: '#000',
-    shadowOpacity: 0.35,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
   },
   field: {
     marginBottom: 16,
@@ -183,33 +253,23 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 13,
     fontWeight: '600',
-    color: THEME.textSecondary,
     marginBottom: 8,
   },
   input: {
     borderWidth: 1,
-    borderColor: THEME.borderStrong,
-    borderRadius: THEME.radiusInput,
     paddingHorizontal: 14,
     paddingVertical: 13,
     fontSize: 16,
-    color: THEME.textPrimary,
-    backgroundColor: THEME.inputBg,
   },
   errorBox: {
-    backgroundColor: THEME.dangerSoft,
-    borderRadius: THEME.radiusInput,
     padding: 12,
     marginBottom: 14,
   },
   error: {
-    color: '#FDA4AF',
     fontSize: 13,
     fontWeight: '500',
   },
   primaryBtn: {
-    backgroundColor: THEME.accent,
-    borderRadius: THEME.radiusInput,
     paddingVertical: 15,
     alignItems: 'center',
     marginTop: 4,
@@ -221,9 +281,8 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   primaryBtnText: {
-    color: THEME.textPrimary,
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: '800',
   },
   switchBtn: {
     marginTop: 18,
@@ -231,7 +290,6 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   switchBtnText: {
-    color: THEME.textSecondary,
     fontSize: 14,
     fontWeight: '600',
   },

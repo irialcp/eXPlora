@@ -1,8 +1,8 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { EVENT_CATEGORIES, type EventCategory } from '@explora/shared';
-import { CATEGORY_META } from '../utils/categories';
-import { THEME } from '../utils/theme';
+import { useTheme } from '../context/ThemeContext';
+import { getCategoryMeta } from '../utils/categories';
 
 interface CategorySelectorProps {
   selected: EventCategory[];
@@ -11,6 +11,8 @@ interface CategorySelectorProps {
 }
 
 export function CategorySelector({ selected, onChange, disabled = false }: CategorySelectorProps) {
+  const { theme, mode } = useTheme();
+
   const toggleCategory = (cat: EventCategory) => {
     if (disabled) {
       return;
@@ -25,7 +27,7 @@ export function CategorySelector({ selected, onChange, disabled = false }: Categ
   return (
     <View style={styles.grid}>
       {EVENT_CATEGORIES.map((cat) => {
-        const meta = CATEGORY_META[cat];
+        const meta = getCategoryMeta(cat, mode);
         const isSelected = selected.includes(cat);
 
         return (
@@ -35,12 +37,16 @@ export function CategorySelector({ selected, onChange, disabled = false }: Categ
             disabled={disabled}
             style={({ pressed }) => [
               styles.chip,
+              { borderRadius: theme.radii.pill },
               isSelected
                 ? {
                     backgroundColor: meta.badgeBg,
                     borderColor: meta.color,
                   }
-                : styles.chipUnselected,
+                : {
+                    backgroundColor: theme.colors.inputBg,
+                    borderColor: theme.colors.border,
+                  },
               pressed && styles.chipPressed,
             ]}
           >
@@ -48,7 +54,7 @@ export function CategorySelector({ selected, onChange, disabled = false }: Categ
             <Text
               style={[
                 styles.label,
-                { color: isSelected ? meta.color : THEME.textPrimary },
+                { color: isSelected ? meta.color : theme.colors.textPrimary },
               ]}
             >
               {meta.label}
@@ -71,12 +77,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 11,
     paddingHorizontal: 16,
-    borderRadius: THEME.radiusPill,
     borderWidth: 1.5,
-  },
-  chipUnselected: {
-    backgroundColor: THEME.inputBg,
-    borderColor: THEME.borderStrong,
   },
   chipPressed: {
     opacity: 0.8,

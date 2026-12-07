@@ -13,9 +13,9 @@ import { Ionicons } from '@expo/vector-icons';
 import type { CheckInDTO, EventCategory } from '@explora/shared';
 import { CategorySelector } from '../components/CategorySelector';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { getMyCheckIns } from '../services/api';
-import { CATEGORY_META } from '../utils/categories';
-import { THEME } from '../utils/theme';
+import { getCategoryMeta } from '../utils/categories';
 
 function formatCheckInDate(iso: string): string {
   const date = new Date(iso);
@@ -29,6 +29,7 @@ function formatCheckInDate(iso: string): string {
 
 export function ProfileScreen() {
   const { user, token, updatePreferences, logout } = useAuth();
+  const { theme, mode, toggleMode } = useTheme();
   const [selected, setSelected] = useState<EventCategory[]>(user?.preferences.categories ?? []);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -82,26 +83,59 @@ export function ProfileScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: theme.colors.canvas }]} edges={['top']}>
       <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-        <Text style={styles.header}>Profilo</Text>
+        <View style={styles.headerRow}>
+          <Text style={[styles.header, { color: theme.colors.textPrimary }]}>Profilo</Text>
+          <Pressable
+            onPress={toggleMode}
+            style={[
+              styles.themePill,
+              {
+                backgroundColor: theme.colors.surface,
+                borderColor: theme.colors.border,
+                borderRadius: theme.radii.pill,
+              },
+              theme.shadows.card,
+            ]}
+          >
+            <Text style={styles.themeEmoji}>{mode === 'day' ? '☀️' : '🌙'}</Text>
+            <Text style={[styles.themeLabel, { color: theme.colors.textSecondary }]}>
+              {mode === 'day' ? 'Giorno' : 'Notte'}
+            </Text>
+          </Pressable>
+        </View>
 
         {/* Card Punti XP totali */}
-        <View style={styles.xpCard}>
+        <View
+          style={[
+            styles.xpCard,
+            {
+              backgroundColor: theme.colors.surface,
+              borderColor: theme.colors.borderFocus,
+              borderRadius: theme.radii.card,
+            },
+            theme.shadows.card,
+          ]}
+        >
           <View style={styles.xpTopRow}>
             <View style={styles.xpBadge}>
-              <Ionicons name="trophy" size={16} color="#FBBF24" />
-              <Text style={styles.xpBadgeText}>PUNTI XP TOTALI</Text>
+              <Ionicons name="trophy" size={16} color={theme.colors.accentLive} />
+              <Text style={[styles.xpBadgeText, { color: theme.colors.accentLive }]}>
+                PUNTI XP TOTALI
+              </Text>
             </View>
-            {loadingCheckIns ? <ActivityIndicator size="small" color={THEME.accent} /> : null}
+            {loadingCheckIns ? (
+              <ActivityIndicator size="small" color={theme.colors.accentLive} />
+            ) : null}
           </View>
 
           <View style={styles.xpValueRow}>
-            <Text style={styles.xpValue}>{totalPoints}</Text>
-            <Text style={styles.xpUnit}>XP</Text>
+            <Text style={[styles.xpValue, { color: theme.colors.textPrimary }]}>{totalPoints}</Text>
+            <Text style={[styles.xpUnit, { color: theme.colors.accentLive }]}>XP</Text>
           </View>
 
-          <Text style={styles.xpSubtext}>
+          <Text style={[styles.xpSubtext, { color: theme.colors.textSecondary }]}>
             {checkIns.length === 0
               ? 'Fai check-in entro 100 m da un luogo per guadagnare +50 XP (+25 bonus primo arrivato).'
               : `${checkIns.length} ${checkIns.length === 1 ? 'check-in completato' : 'check-in completati'} in città`}
@@ -109,14 +143,34 @@ export function ProfileScreen() {
         </View>
 
         {/* Account */}
-        <View style={styles.card}>
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: theme.colors.surface,
+              borderColor: theme.colors.border,
+              borderRadius: theme.radii.card,
+            },
+            theme.shadows.card,
+          ]}
+        >
           <View style={styles.accountRow}>
-            <View style={styles.avatar}>
-              <Ionicons name="person" size={20} color={THEME.accent} />
+            <View
+              style={[
+                styles.avatar,
+                { backgroundColor: theme.colors.surfaceElevated },
+              ]}
+            >
+              <Ionicons name="person" size={20} color={theme.colors.accentLive} />
             </View>
             <View style={styles.accountTextWrap}>
-              <Text style={styles.cardLabel}>ACCOUNT ATTIVO</Text>
-              <Text style={styles.email} numberOfLines={1}>
+              <Text style={[styles.cardLabel, { color: theme.colors.textMuted }]}>
+                ACCOUNT ATTIVO
+              </Text>
+              <Text
+                style={[styles.email, { color: theme.colors.textPrimary }]}
+                numberOfLines={1}
+              >
                 {user?.email}
               </Text>
             </View>
@@ -124,40 +178,73 @@ export function ProfileScreen() {
         </View>
 
         {/* Ultimi Check-in */}
-        <View style={styles.card}>
-          <Text style={styles.cardLabel}>ULTIMI CHECK-IN</Text>
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: theme.colors.surface,
+              borderColor: theme.colors.border,
+              borderRadius: theme.radii.card,
+            },
+            theme.shadows.card,
+          ]}
+        >
+          <Text style={[styles.cardLabel, { color: theme.colors.textMuted }]}>ULTIMI CHECK-IN</Text>
 
           {checkIns.length === 0 ? (
-            <Text style={styles.emptyCheckInsText}>
+            <Text style={[styles.emptyCheckInsText, { color: theme.colors.textSecondary }]}>
               Nessun check-in ancora. Apri un luogo sulla mappa quando sei nelle vicinanze!
             </Text>
           ) : (
             <View style={styles.checkInList}>
               {checkIns.map((item) => {
-                const catMeta = item.eventCategory ? CATEGORY_META[item.eventCategory] : null;
+                const catMeta = item.eventCategory
+                  ? getCategoryMeta(item.eventCategory, mode)
+                  : null;
                 return (
                   <View key={item.id} style={styles.checkInRow}>
                     <View
                       style={[
                         styles.checkInIcon,
-                        { backgroundColor: catMeta?.badgeBg ?? THEME.accentSoft },
+                        {
+                          backgroundColor: catMeta?.badgeBg ?? theme.colors.surfaceElevated,
+                        },
                       ]}
                     >
                       <Text style={styles.checkInEmoji}>{catMeta?.emoji ?? '📍'}</Text>
                     </View>
 
                     <View style={styles.checkInInfo}>
-                      <Text style={styles.checkInTitle} numberOfLines={1}>
+                      <Text
+                        style={[styles.checkInTitle, { color: theme.colors.textPrimary }]}
+                        numberOfLines={1}
+                      >
                         {item.eventTitle ?? 'Luogo esplorato'}
                       </Text>
-                      <Text style={styles.checkInDate}>
+                      <Text style={[styles.checkInDate, { color: theme.colors.textMuted }]}>
                         {formatCheckInDate(item.createdAt)}
                         {item.isFirstCheckIn ? ' · Primo arrivato' : ''}
                       </Text>
                     </View>
 
-                    <View style={styles.pointsPill}>
-                      <Text style={styles.pointsPillText}>+{item.pointsAwarded} XP</Text>
+                    <View
+                      style={[
+                        styles.pointsPill,
+                        {
+                          backgroundColor: theme.colors.accentCheckinSoft,
+                          borderColor: theme.colors.accentCheckin,
+                          borderRadius: theme.radii.pill,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.pointsPillText,
+                          { color: theme.colors.accentCheckinText },
+                        ]}
+                      >
+                        +{item.pointsAwarded} XP
+                      </Text>
                     </View>
                   </View>
                 );
@@ -167,9 +254,19 @@ export function ProfileScreen() {
         </View>
 
         {/* Preferenze mappa */}
-        <View style={styles.card}>
-          <Text style={styles.cardLabel}>PREFERENZE MAPPA</Text>
-          <Text style={styles.helper}>
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: theme.colors.surface,
+              borderColor: theme.colors.border,
+              borderRadius: theme.radii.card,
+            },
+            theme.shadows.card,
+          ]}
+        >
+          <Text style={[styles.cardLabel, { color: theme.colors.textMuted }]}>PREFERENZE MAPPA</Text>
+          <Text style={[styles.helper, { color: theme.colors.textSecondary }]}>
             Attiva le categorie che preferisci vedere quando il filtro "Per te" è attivo. Senza
             selezioni vedrai tutti gli eventi in zona.
           </Text>
@@ -179,20 +276,42 @@ export function ProfileScreen() {
           </View>
 
           {feedback ? (
-            <View style={styles.successBox}>
-              <Text style={styles.success}>{feedback}</Text>
+            <View
+              style={[
+                styles.successBox,
+                {
+                  backgroundColor: theme.colors.accentCheckinSoft,
+                  borderRadius: theme.radii.input,
+                },
+              ]}
+            >
+              <Text style={[styles.success, { color: theme.colors.accentCheckinText }]}>
+                {feedback}
+              </Text>
             </View>
           ) : null}
 
           {error ? (
-            <View style={styles.errorBox}>
-              <Text style={styles.error}>{error}</Text>
+            <View
+              style={[
+                styles.errorBox,
+                {
+                  backgroundColor: theme.colors.dangerSoft,
+                  borderRadius: theme.radii.input,
+                },
+              ]}
+            >
+              <Text style={[styles.error, { color: theme.colors.dangerText }]}>{error}</Text>
             </View>
           ) : null}
 
           <Pressable
             style={({ pressed }) => [
               styles.saveBtn,
+              {
+                backgroundColor: theme.colors.accentLive,
+                borderRadius: theme.radii.input,
+              },
               saving && styles.disabled,
               pressed && styles.pressed,
             ]}
@@ -200,20 +319,32 @@ export function ProfileScreen() {
             disabled={saving}
           >
             {saving ? (
-              <ActivityIndicator color={THEME.textPrimary} />
+              <ActivityIndicator color={theme.colors.accentLiveText} />
             ) : (
-              <Text style={styles.saveBtnText}>Salva preferenze</Text>
+              <Text style={[styles.saveBtnText, { color: theme.colors.accentLiveText }]}>
+                Salva preferenze
+              </Text>
             )}
           </Pressable>
         </View>
 
         <Pressable
-          style={({ pressed }) => [styles.logoutBtn, pressed && styles.pressed]}
+          style={({ pressed }) => [
+            styles.logoutBtn,
+            {
+              backgroundColor: theme.colors.dangerSoft,
+              borderColor: theme.colors.danger,
+              borderRadius: theme.radii.card,
+            },
+            pressed && styles.pressed,
+          ]}
           onPress={logout}
           disabled={saving}
         >
-          <Ionicons name="log-out-outline" size={18} color="#FDA4AF" />
-          <Text style={styles.logoutBtnText}>Esci dall'account</Text>
+          <Ionicons name="log-out-outline" size={18} color={theme.colors.dangerText} />
+          <Text style={[styles.logoutBtnText, { color: theme.colors.dangerText }]}>
+            Esci dall'account
+          </Text>
         </Pressable>
       </ScrollView>
     </SafeAreaView>
@@ -223,7 +354,6 @@ export function ProfileScreen() {
 const styles = StyleSheet.create({
   safe: {
     flex: 1,
-    backgroundColor: THEME.bg,
   },
   container: {
     flex: 1,
@@ -233,17 +363,33 @@ const styles = StyleSheet.create({
     paddingBottom: 36,
     gap: 16,
   },
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
   header: {
     fontSize: 30,
     fontWeight: '800',
-    color: THEME.textPrimary,
-    marginBottom: 4,
+  },
+  themePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderWidth: 1,
+  },
+  themeEmoji: {
+    fontSize: 13,
+  },
+  themeLabel: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   xpCard: {
-    backgroundColor: THEME.surface,
-    borderRadius: THEME.radiusCard,
-    borderWidth: 1,
-    borderColor: 'rgba(99,102,241,0.35)',
+    borderWidth: 1.5,
     padding: 20,
   },
   xpTopRow: {
@@ -260,7 +406,6 @@ const styles = StyleSheet.create({
   xpBadgeText: {
     fontSize: 11,
     fontWeight: '800',
-    color: '#FBBF24',
     letterSpacing: 0.9,
   },
   xpValueRow: {
@@ -272,23 +417,17 @@ const styles = StyleSheet.create({
   xpValue: {
     fontSize: 42,
     fontWeight: '800',
-    color: THEME.textPrimary,
   },
   xpUnit: {
     fontSize: 18,
     fontWeight: '800',
-    color: THEME.accent,
   },
   xpSubtext: {
     fontSize: 13,
     lineHeight: 19,
-    color: THEME.textSecondary,
   },
   card: {
-    backgroundColor: THEME.surface,
-    borderRadius: THEME.radiusCard,
     borderWidth: 1,
-    borderColor: THEME.border,
     padding: 18,
   },
   accountRow: {
@@ -300,7 +439,6 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: THEME.accentSoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -310,19 +448,16 @@ const styles = StyleSheet.create({
   cardLabel: {
     fontSize: 11,
     fontWeight: '700',
-    color: THEME.textMuted,
     letterSpacing: 0.8,
     marginBottom: 6,
   },
   email: {
     fontSize: 16,
     fontWeight: '700',
-    color: THEME.textPrimary,
   },
   emptyCheckInsText: {
     fontSize: 13,
     lineHeight: 19,
-    color: THEME.textSecondary,
     marginTop: 4,
   },
   checkInList: {
@@ -350,30 +485,23 @@ const styles = StyleSheet.create({
   checkInTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: THEME.textPrimary,
     marginBottom: 2,
   },
   checkInDate: {
     fontSize: 12,
-    color: THEME.textMuted,
   },
   pointsPill: {
-    backgroundColor: THEME.successSoft,
-    borderRadius: THEME.radiusPill,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.35)',
   },
   pointsPillText: {
     fontSize: 12,
     fontWeight: '800',
-    color: '#6EE7B7',
   },
   helper: {
     fontSize: 14,
     lineHeight: 20,
-    color: THEME.textSecondary,
     marginTop: 2,
     marginBottom: 16,
   },
@@ -381,29 +509,21 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   successBox: {
-    backgroundColor: THEME.successSoft,
-    borderRadius: THEME.radiusInput,
     padding: 12,
     marginBottom: 12,
   },
   success: {
-    color: '#6EE7B7',
     fontSize: 13,
     fontWeight: '600',
   },
   errorBox: {
-    backgroundColor: THEME.dangerSoft,
-    borderRadius: THEME.radiusInput,
     padding: 12,
     marginBottom: 12,
   },
   error: {
-    color: '#FDA4AF',
     fontSize: 13,
   },
   saveBtn: {
-    backgroundColor: THEME.accent,
-    borderRadius: THEME.radiusInput,
     paddingVertical: 14,
     alignItems: 'center',
   },
@@ -414,23 +534,18 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   saveBtnText: {
-    color: THEME.textPrimary,
     fontSize: 15,
-    fontWeight: '700',
+    fontWeight: '800',
   },
   logoutBtn: {
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: THEME.dangerSoft,
     borderWidth: 1,
-    borderColor: 'rgba(244,63,94,0.3)',
-    borderRadius: THEME.radiusCard,
     paddingVertical: 15,
   },
   logoutBtnText: {
-    color: '#FDA4AF',
     fontSize: 15,
     fontWeight: '700',
   },

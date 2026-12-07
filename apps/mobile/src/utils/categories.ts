@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react';
 import type { Ionicons } from '@expo/vector-icons';
 import type { EventCategory } from '@explora/shared';
+import type { AdaptiveMode } from './theme';
 
 type IoniconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -12,13 +13,44 @@ export interface CategoryMeta {
   badgeBg: string;
 }
 
-export const CATEGORY_META: Record<EventCategory, CategoryMeta> = {
+const DAY_CATEGORY_META: Record<EventCategory, CategoryMeta> = {
   concert: {
     label: 'Concerti',
     emoji: '🎵',
     icon: 'musical-notes',
-    color: '#A78BFA',
-    badgeBg: 'rgba(167,139,250,0.16)',
+    color: '#D9381E',
+    badgeBg: 'rgba(217,56,30,0.12)',
+  },
+  nightlife: {
+    label: 'Serate',
+    emoji: '🍸',
+    icon: 'sparkles',
+    color: '#B83280',
+    badgeBg: 'rgba(184,50,128,0.12)',
+  },
+  museum: {
+    label: 'Musei',
+    emoji: '🏛️',
+    icon: 'library',
+    color: '#2558B8',
+    badgeBg: 'rgba(37,88,184,0.12)',
+  },
+  venue: {
+    label: 'Locali',
+    emoji: '📍',
+    icon: 'wine',
+    color: '#C77700',
+    badgeBg: 'rgba(199,119,0,0.14)',
+  },
+};
+
+const NIGHT_CATEGORY_META: Record<EventCategory, CategoryMeta> = {
+  concert: {
+    label: 'Concerti',
+    emoji: '🎵',
+    icon: 'musical-notes',
+    color: '#FFB800',
+    badgeBg: 'rgba(255,184,0,0.16)',
   },
   nightlife: {
     label: 'Serate',
@@ -38,10 +70,16 @@ export const CATEGORY_META: Record<EventCategory, CategoryMeta> = {
     label: 'Locali',
     emoji: '📍',
     icon: 'wine',
-    color: '#FBBF24',
-    badgeBg: 'rgba(251,191,36,0.16)',
+    color: '#34D399',
+    badgeBg: 'rgba(52,211,153,0.16)',
   },
 };
+
+export const CATEGORY_META = NIGHT_CATEGORY_META;
+
+export function getCategoryMeta(category: EventCategory, mode: AdaptiveMode): CategoryMeta {
+  return mode === 'day' ? DAY_CATEGORY_META[category] : NIGHT_CATEGORY_META[category];
+}
 
 export function formatDistance(meters?: number): string {
   if (meters === undefined) {
