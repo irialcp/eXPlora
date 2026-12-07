@@ -1,6 +1,6 @@
 import React from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import { NavigationContainer } from '@react-navigation/native';
+import { DarkTheme, NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
@@ -10,20 +10,49 @@ import { EventDetailScreen } from '../screens/EventDetailScreen';
 import { MapScreen } from '../screens/MapScreen';
 import { OnboardingScreen } from '../screens/OnboardingScreen';
 import { ProfileScreen } from '../screens/ProfileScreen';
+import { THEME } from '../utils/theme';
 import type { MainTabParamList, RootStackParamList } from './types';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<MainTabParamList>();
+
+const EXPLORA_NAV_THEME = {
+  ...DarkTheme,
+  colors: {
+    ...DarkTheme.colors,
+    background: THEME.bg,
+    card: THEME.surface,
+    text: THEME.textPrimary,
+    border: THEME.border,
+    primary: THEME.accent,
+  },
+};
 
 function MainTabs() {
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
         headerShown: false,
-        tabBarActiveTintColor: '#111827',
-        tabBarInactiveTintColor: '#9CA3AF',
-        tabBarIcon: ({ color, size }) => {
-          const iconName = route.name === 'Map' ? 'map' : 'person';
+        tabBarActiveTintColor: THEME.textPrimary,
+        tabBarInactiveTintColor: THEME.textMuted,
+        tabBarStyle: {
+          backgroundColor: THEME.surface,
+          borderTopColor: THEME.border,
+          borderTopWidth: 1,
+        },
+        tabBarLabelStyle: {
+          fontSize: 11,
+          fontWeight: '600',
+        },
+        tabBarIcon: ({ color, size, focused }) => {
+          const iconName =
+            route.name === 'Map'
+              ? focused
+                ? 'map'
+                : 'map-outline'
+              : focused
+                ? 'person'
+                : 'person-outline';
           return <Ionicons name={iconName} size={size} color={color} />;
         },
       })}
@@ -40,7 +69,7 @@ export function AppNavigator() {
   if (isLoading) {
     return (
       <View style={styles.loader}>
-        <ActivityIndicator size="large" color="#111827" />
+        <ActivityIndicator size="large" color={THEME.accent} />
       </View>
     );
   }
@@ -54,8 +83,16 @@ export function AppNavigator() {
   }
 
   return (
-    <NavigationContainer>
-      <Stack.Navigator>
+    <NavigationContainer theme={EXPLORA_NAV_THEME}>
+      <Stack.Navigator
+        screenOptions={{
+          headerStyle: { backgroundColor: THEME.bg },
+          headerTintColor: THEME.textPrimary,
+          headerTitleStyle: { fontWeight: '700' },
+          headerShadowVisible: false,
+          contentStyle: { backgroundColor: THEME.bg },
+        }}
+      >
         <Stack.Screen
           name="MainTabs"
           component={MainTabs}
@@ -76,6 +113,6 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: THEME.bg,
   },
 });

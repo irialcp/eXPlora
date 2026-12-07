@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { EVENT_CATEGORIES, type EventCategory } from '@explora/shared';
 import { CATEGORY_META } from '../utils/categories';
+import { THEME } from '../utils/theme';
 
 interface CategorySelectorProps {
   selected: EventCategory[];
@@ -32,20 +33,24 @@ export function CategorySelector({ selected, onChange, disabled = false }: Categ
             key={cat}
             onPress={() => toggleCategory(cat)}
             disabled={disabled}
-            style={[
+            style={({ pressed }) => [
               styles.chip,
               isSelected
-                ? { backgroundColor: meta.color, borderColor: meta.color }
+                ? {
+                    backgroundColor: meta.badgeBg,
+                    borderColor: meta.color,
+                  }
                 : styles.chipUnselected,
+              pressed && styles.chipPressed,
             ]}
           >
-            <View
+            <Text style={styles.emoji}>{meta.emoji}</Text>
+            <Text
               style={[
-                styles.dot,
-                { backgroundColor: isSelected ? '#FFFFFF' : meta.color },
+                styles.label,
+                { color: isSelected ? meta.color : THEME.textPrimary },
               ]}
-            />
-            <Text style={[styles.label, isSelected ? styles.labelSelected : styles.labelUnselected]}>
+            >
               {meta.label}
             </Text>
           </Pressable>
@@ -64,29 +69,24 @@ const styles = StyleSheet.create({
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 10,
+    paddingVertical: 11,
     paddingHorizontal: 16,
-    borderRadius: 999,
+    borderRadius: THEME.radiusPill,
     borderWidth: 1.5,
   },
   chipUnselected: {
-    backgroundColor: '#FFFFFF',
-    borderColor: '#D1D5DB',
+    backgroundColor: THEME.inputBg,
+    borderColor: THEME.borderStrong,
   },
-  dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+  chipPressed: {
+    opacity: 0.8,
+  },
+  emoji: {
+    fontSize: 15,
     marginRight: 8,
   },
   label: {
     fontSize: 15,
-    fontWeight: '600',
-  },
-  labelSelected: {
-    color: '#FFFFFF',
-  },
-  labelUnselected: {
-    color: '#1F2937',
+    fontWeight: '700',
   },
 });

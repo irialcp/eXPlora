@@ -3,42 +3,65 @@ import {
   ActivityIndicator,
   FlatList,
   Pressable,
-  SafeAreaView,
   StyleSheet,
-  Switch,
   Text,
+  useWindowDimensions,
   View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from 'react-native';
 import MapView, { Marker, type Region } from 'react-native-maps';
 import * as Location from 'expo-location';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { Ionicons } from '@expo/vector-icons';
 import type { EventDTO, NearbyEventsResponse } from '@explora/shared';
 import { apiRequest } from '../config/api';
 import { useAuth } from '../context/AuthContext';
 import type { RootStackParamList } from '../navigation/types';
-import { CATEGORY_META, formatDistance, formatEventTimeRange } from '../utils/categories';
+import {
+  CATEGORY_META,
+  formatDistance,
+  formatEventStartShort,
+} from '../utils/categories';
+import { THEME } from '../utils/theme';
 
 const CATANIA_CENTER = {
   latitude: 37.5024,
   longitude: 15.087,
 };
 
-const DEFAULT_DELTA = {
-  latitudeDelta: 0.035,
-  longitudeDelta: 0.035,
+const CITY_DELTA = {
+  latitudeDelta: 0.032,
+  longitudeDelta: 0.032,
 };
+
+const FOCUS_DELTA = {
+  latitudeDelta: 0.014,
+  longitudeDelta: 0.014,
+};
+
+const CARD_SPACING = 12;
+const CAROUSEL_HORIZONTAL_PADDING = 16;
 
 type NavProp = NativeStackNavigationProp<RootStackParamList, 'MainTabs'>;
 
 export function MapScreen() {
   const navigation = useNavigation<NavProp>();
+  const insets = useSafeAreaInsets();
+  const { width: screenWidth } = useWindowDimensions();
   const { token, user } = useAuth();
+
   const mapRef = useRef<MapView | null>(null);
   const listRef = useRef<FlatList<EventDTO> | null>(null);
 
+  const cardWidth = Math.min(screenWidth - 52, 316);
+  const snapInterval = cardWidth + CARD_SPACING;
+
   const [coords, setCoords] = useState<{ latitude: number; longitude: number }>(CATANIA_CENTER);
-  const [locationLabel, setLocationLabel] = useState<string>('Centro Catania (predefinito)');
+  const [locationMode, setLocationMode] = useState<'catania' | 'gps'>('catania');
+  const [locationLabel, setLocationLabel] = useState<string>('Centro Catania');
   const [includeAll, setIncludeAll] = useState(false);
   const [events, setEvents] = useState<EventDTO[]>([]);
   const [filteredByPrefs, setFilteredByPrefs] = useState(false);
@@ -46,13 +69,14 @@ export function MapScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const moveCameraTo = useCallback((lat: number, lng: number) => {
+  const moveCameraTo = useCallback((lat: number, lng: number, focused = false) => {
+    const delta = focused ? FOCUS_DELTA : CITY_DELTA;
     const region: Region = {
       latitude: lat,
       longitude: lng,
-      ...DEFAULT_DELTA,
+      ...delta,
     };
-    mapRef.current?.animateToRegion(region, 450);
+    mapRef.current?.animateToRegion(region, 380);
   }, []);
 
   const requestGpsLocation = useCallback(async () => {
@@ -60,6 +84,7 @@ export function MapScreen() {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
         setCoords(CATANIA_CENTER);
+        setLocationMode('catania');
         setLocationLabel('Centro Catania (GPS negato)');
         moveCameraTo(CATANIA_CENTER.latitude, CATANIA_CENTER.longitude);
         return;
@@ -73,11 +98,13 @@ export function MapScreen() {
         longitude: pos.coords.longitude,
       };
       setCoords(next);
-      setLocationLabel('Posizione attuale');
+      setLocationMode('gps');
+      setLocationLabel('Mia posizione');
       moveCameraTo(next.latitude, next.longitude);
     } catch {
       setCoords(CATANIA_CENTER);
-      setLocationLabel('Centro Catania (fallback)');
+      setLocationMode('catania');
+      setLocationLabel('Centro Catania');
     }
   }, [moveCameraTo]);
 
@@ -121,117 +148,206 @@ export function MapScreen() {
     }, [fetchNearbyEvents])
   );
 
+  const focusEventOnMap = useCallback(
+    (event: EventDTO) => {
+      const [lng, lat] = event.location.coordinates;
+      setSelectedEventId(event.id);
+      moveCameraTo(lat, lng, true);
+    },
+    [moveCameraTo]
+  );
+
   const handleSelectMarker = (event: EventDTO, index: number) => {
-    setSelectedEventId(event.id);
-    listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 });
+    focusEventOnMap(event);
+    listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0 });
+  };
+
+  const handleCardPress = (event: EventDTO, index: number) => {
+    if (selectedEventId === event.id) {
+      navigation.navigate('EventDetail', { event });
+      return;
+    }
+    focusEventOnMap(event);
+    listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0 });
+  };
+
+  const handleCarouselScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (events.length === 0) {
+      return;
+    }
+    const offsetX = e.nativeEvent.contentOffset.x;
+    const rawIndex = Math.round(offsetX / snapInterval);
+    const clampedIndex = Math.max(0, Math.min(events.length - 1, rawIndex));
+    const targetEvent = events[clampedIndex];
+    if (targetEvent && targetEvent.id !== selectedEventId) {
+      focusEventOnMap(targetEvent);
+    }
   };
 
   const hasSavedPreferences = (user?.preferences.categories.length ?? 0) > 0;
 
   return (
-    <SafeAreaView style={styles.container}>
-      {/* Barra superiore controlli */}
-      <View style={styles.header}>
-        <View style={styles.headerTopRow}>
-          <View>
-            <Text style={styles.headerTitle}>Eventi vicini</Text>
-            <Text style={styles.headerSubtitle}>
-              {locationLabel} · {events.length} trovati
-              {filteredByPrefs ? ' (filtrati)' : ' (tutti)'}
-            </Text>
-          </View>
+    <View style={styles.container}>
+      {/* Mappa protagonista a tutto schermo */}
+      <MapView
+        ref={mapRef}
+        style={StyleSheet.absoluteFill}
+        userInterfaceStyle="dark"
+        initialRegion={{
+          latitude: coords.latitude,
+          longitude: coords.longitude,
+          ...CITY_DELTA,
+        }}
+        showsUserLocation
+        showsCompass={false}
+      >
+        {events.map((event, index) => {
+          const [lng, lat] = event.location.coordinates;
+          const meta = CATEGORY_META[event.category];
+          const isSelected = event.id === selectedEventId;
 
-          <View style={styles.locationButtons}>
-            <Pressable
-              style={styles.smallPill}
-              onPress={() => {
-                setCoords(CATANIA_CENTER);
-                setLocationLabel('Centro Catania');
-                moveCameraTo(CATANIA_CENTER.latitude, CATANIA_CENTER.longitude);
-              }}
-            >
-              <Text style={styles.smallPillText}>Catania</Text>
-            </Pressable>
-            <Pressable style={styles.smallPill} onPress={requestGpsLocation}>
-              <Text style={styles.smallPillText}>GPS</Text>
-            </Pressable>
-          </View>
-        </View>
-
-        <View style={styles.toggleRow}>
-          <Text style={styles.toggleLabel}>
-            {includeAll
-              ? 'Mostra tutti gli eventi'
-              : hasSavedPreferences
-                ? 'Solo le mie preferenze'
-                : 'Tutti (nessuna preferenza salvata)'}
-          </Text>
-          <View style={styles.switchWrap}>
-            <Text style={styles.switchSideText}>{includeAll ? 'Tutti' : 'Preferiti'}</Text>
-            <Switch
-              value={includeAll}
-              onValueChange={setIncludeAll}
-              trackColor={{ false: '#D1D5DB', true: '#7C3AED' }}
-              thumbColor="#FFFFFF"
+          return (
+            <Marker
+              key={event.id}
+              coordinate={{ latitude: lat, longitude: lng }}
+              pinColor={meta.color}
+              zIndex={isSelected ? 10 : 1}
+              title={event.title}
+              description={`${meta.label} · ${event.venueName}`}
+              onPress={() => handleSelectMarker(event, index)}
+              onCalloutPress={() => navigation.navigate('EventDetail', { event })}
             />
+          );
+        })}
+      </MapView>
+
+      {/* Barra floating superiore */}
+      <View style={[styles.topOverlay, { top: insets.top + 8 }]}>
+        <View style={styles.topCard}>
+          <View style={styles.topHeaderRow}>
+            <View style={styles.titleBlock}>
+              <Text style={styles.locationTitle} numberOfLines={1}>
+                {locationLabel}
+              </Text>
+              <Text style={styles.countSubtitle}>
+                {events.length} {events.length === 1 ? 'evento' : 'eventi'} ·{' '}
+                {filteredByPrefs ? 'filtrati per te' : 'tutti'}
+              </Text>
+            </View>
+
+            <View style={styles.quickAreaRow}>
+              <Pressable
+                style={[
+                  styles.areaChip,
+                  locationMode === 'catania' && styles.areaChipActive,
+                ]}
+                onPress={() => {
+                  setCoords(CATANIA_CENTER);
+                  setLocationMode('catania');
+                  setLocationLabel('Centro Catania');
+                  moveCameraTo(CATANIA_CENTER.latitude, CATANIA_CENTER.longitude);
+                }}
+              >
+                <Text
+                  style={[
+                    styles.areaChipText,
+                    locationMode === 'catania' && styles.areaChipTextActive,
+                  ]}
+                >
+                  Catania
+                </Text>
+              </Pressable>
+
+              <Pressable
+                style={[
+                  styles.areaChip,
+                  locationMode === 'gps' && styles.areaChipActive,
+                ]}
+                onPress={requestGpsLocation}
+              >
+                <Ionicons
+                  name="navigate"
+                  size={12}
+                  color={locationMode === 'gps' ? THEME.textPrimary : THEME.textSecondary}
+                />
+                <Text
+                  style={[
+                    styles.areaChipText,
+                    locationMode === 'gps' && styles.areaChipTextActive,
+                  ]}
+                >
+                  Mia pos.
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+
+          <View style={styles.filterRow}>
+            <Pressable
+              style={[styles.filterPill, !includeAll && styles.filterPillActive]}
+              onPress={() => setIncludeAll(false)}
+            >
+              <Text style={[styles.filterText, !includeAll && styles.filterTextActive]}>
+                Per te
+              </Text>
+            </Pressable>
+
+            <Pressable
+              style={[styles.filterPill, includeAll && styles.filterPillActive]}
+              onPress={() => setIncludeAll(true)}
+            >
+              <Text style={[styles.filterText, includeAll && styles.filterTextActive]}>
+                Tutti
+              </Text>
+            </Pressable>
+
+            {!includeAll && !hasSavedPreferences ? (
+              <Text style={styles.hintText} numberOfLines={1}>
+                Nessuna preferenza salvata
+              </Text>
+            ) : null}
           </View>
         </View>
-      </View>
-
-      {/* Mappa interattiva */}
-      <View style={styles.mapWrapper}>
-        <MapView
-          ref={mapRef}
-          style={styles.map}
-          initialRegion={{
-            latitude: coords.latitude,
-            longitude: coords.longitude,
-            ...DEFAULT_DELTA,
-          }}
-          showsUserLocation
-        >
-          {events.map((event, index) => {
-            const [lng, lat] = event.location.coordinates;
-            const meta = CATEGORY_META[event.category];
-            return (
-              <Marker
-                key={event.id}
-                coordinate={{ latitude: lat, longitude: lng }}
-                pinColor={meta.color}
-                title={event.title}
-                description={`${meta.label} · ${event.venueName}`}
-                onPress={() => handleSelectMarker(event, index)}
-                onCalloutPress={() => navigation.navigate('EventDetail', { event })}
-              />
-            );
-          })}
-        </MapView>
 
         {loading ? (
-          <View style={styles.loadingBadge}>
-            <ActivityIndicator size="small" color="#111827" />
-            <Text style={styles.loadingText}>Aggiorno...</Text>
+          <View style={styles.loadingPill}>
+            <ActivityIndicator size="small" color={THEME.accent} />
+            <Text style={styles.loadingText}>Cerco eventi vicini...</Text>
           </View>
         ) : null}
 
         {error ? (
           <View style={styles.errorBanner}>
-            <Text style={styles.errorText}>{error}</Text>
-            <Pressable onPress={fetchNearbyEvents}>
+            <Text style={styles.errorText} numberOfLines={2}>
+              {error}
+            </Text>
+            <Pressable style={styles.retryBtn} onPress={fetchNearbyEvents}>
               <Text style={styles.retryText}>Riprova</Text>
             </Pressable>
           </View>
         ) : null}
       </View>
 
-      {/* Lista card orizzontale in basso */}
-      <View style={styles.bottomSheet}>
+      {/* Carosello floating inferiore sopra la tab bar */}
+      <View style={styles.bottomOverlay}>
         {events.length === 0 && !loading ? (
           <View style={styles.emptyCard}>
-            <Text style={styles.emptyTitle}>Nessun evento nel raggio di 5 km</Text>
-            <Text style={styles.emptySubtitle}>
-              Prova ad attivare "Tutti" o a centrare la mappa su Catania.
-            </Text>
+            <View style={styles.emptyIconWrap}>
+              <Ionicons name="compass-outline" size={24} color={THEME.accent} />
+            </View>
+            <View style={styles.emptyTextWrap}>
+              <Text style={styles.emptyTitle}>Nessun evento nel raggio di 5 km</Text>
+              <Text style={styles.emptySubtitle}>
+                {!includeAll && hasSavedPreferences
+                  ? 'Prova ad attivare "Tutti" oppure spostati su Catania.'
+                  : 'Prova a centrare la mappa su Catania per esplorare gli eventi.'}
+              </Text>
+            </View>
+            {!includeAll && hasSavedPreferences ? (
+              <Pressable style={styles.emptyBtn} onPress={() => setIncludeAll(true)}>
+                <Text style={styles.emptyBtnText}>Mostra tutti</Text>
+              </Pressable>
+            ) : null}
           </View>
         ) : (
           <FlatList
@@ -240,24 +356,48 @@ export function MapScreen() {
             horizontal
             showsHorizontalScrollIndicator={false}
             keyExtractor={(item) => item.id}
-            contentContainerStyle={styles.cardList}
+            contentContainerStyle={styles.carouselContent}
+            ItemSeparatorComponent={() => <View style={{ width: CARD_SPACING }} />}
+            snapToInterval={snapInterval}
+            snapToAlignment="start"
+            decelerationRate="fast"
+            onMomentumScrollEnd={handleCarouselScrollEnd}
+            getItemLayout={(_, index) => ({
+              length: snapInterval,
+              offset: snapInterval * index,
+              index,
+            })}
             onScrollToIndexFailed={() => undefined}
-            renderItem={({ item }) => {
+            renderItem={({ item, index }) => {
               const meta = CATEGORY_META[item.category];
               const isSelected = item.id === selectedEventId;
+
               return (
                 <Pressable
-                  style={[styles.eventCard, isSelected && styles.eventCardSelected]}
-                  onPress={() => navigation.navigate('EventDetail', { event: item })}
+                  style={[
+                    styles.eventCard,
+                    { width: cardWidth },
+                    isSelected && {
+                      borderColor: meta.color,
+                      backgroundColor: THEME.surfaceElevated,
+                    },
+                  ]}
+                  onPress={() => handleCardPress(item, index)}
                 >
-                  <View style={styles.cardTop}>
-                    <View style={[styles.badge, { backgroundColor: meta.badgeBg }]}>
-                      <Text style={[styles.badgeText, { color: meta.color }]}>{meta.label}</Text>
-                    </View>
-                    {item.distanceMeters !== undefined ? (
-                      <Text style={styles.distanceText}>
-                        {formatDistance(item.distanceMeters)}
+                  <View style={styles.cardTopRow}>
+                    <View style={[styles.categoryBadge, { backgroundColor: meta.badgeBg }]}>
+                      <Text style={styles.categoryEmoji}>{meta.emoji}</Text>
+                      <Text style={[styles.categoryLabel, { color: meta.color }]}>
+                        {meta.label}
                       </Text>
+                    </View>
+
+                    {item.distanceMeters !== undefined ? (
+                      <View style={styles.distancePill}>
+                        <Text style={styles.distanceText}>
+                          {formatDistance(item.distanceMeters)}
+                        </Text>
+                      </View>
                     ) : null}
                   </View>
 
@@ -267,208 +407,307 @@ export function MapScreen() {
                   <Text style={styles.cardVenue} numberOfLines={1}>
                     {item.venueName}
                   </Text>
-                  <Text style={styles.cardTime} numberOfLines={1}>
-                    {formatEventTimeRange(item.startAt, item.endAt)}
-                  </Text>
+
+                  <View style={styles.cardFooterRow}>
+                    <Text style={styles.cardTime} numberOfLines={1}>
+                      {formatEventStartShort(item.startAt)}
+                    </Text>
+                    <Pressable
+                      style={[styles.detailCta, { backgroundColor: meta.badgeBg }]}
+                      onPress={() => navigation.navigate('EventDetail', { event: item })}
+                    >
+                      <Text style={[styles.detailCtaText, { color: meta.color }]}>
+                        Dettagli
+                      </Text>
+                      <Ionicons name="chevron-forward" size={13} color={meta.color} />
+                    </Pressable>
+                  </View>
                 </Pressable>
               );
             }}
           />
         )}
       </View>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: THEME.bg,
   },
-  header: {
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
-    backgroundColor: '#FFFFFF',
+  topOverlay: {
+    position: 'absolute',
+    left: 14,
+    right: 14,
+    gap: 8,
   },
-  headerTopRow: {
+  topCard: {
+    backgroundColor: 'rgba(21,26,36,0.93)',
+    borderRadius: THEME.radiusCard,
+    borderWidth: 1,
+    borderColor: THEME.borderStrong,
+    padding: 12,
+    shadowColor: '#000',
+    shadowOpacity: 0.4,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+  },
+  topHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
+    gap: 8,
+    marginBottom: 10,
   },
-  headerTitle: {
-    fontSize: 20,
+  titleBlock: {
+    flex: 1,
+  },
+  locationTitle: {
+    fontSize: 16,
     fontWeight: '800',
-    color: '#111827',
+    color: THEME.textPrimary,
   },
-  headerSubtitle: {
+  countSubtitle: {
     fontSize: 12,
-    color: '#6B7280',
+    color: THEME.textSecondary,
     marginTop: 2,
   },
-  locationButtons: {
+  quickAreaRow: {
     flexDirection: 'row',
     gap: 6,
   },
-  smallPill: {
-    backgroundColor: '#F3F4F6',
+  areaChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 999,
+    borderRadius: THEME.radiusPill,
+    backgroundColor: THEME.inputBg,
+    borderWidth: 1,
+    borderColor: THEME.border,
   },
-  smallPillText: {
+  areaChipActive: {
+    backgroundColor: THEME.accentSoft,
+    borderColor: THEME.accent,
+  },
+  areaChipText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#111827',
+    color: THEME.textSecondary,
   },
-  toggleRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+  areaChipTextActive: {
+    color: THEME.textPrimary,
   },
-  toggleLabel: {
-    fontSize: 13,
-    color: '#374151',
-    fontWeight: '500',
-    flex: 1,
-    marginRight: 8,
-  },
-  switchWrap: {
+  filterRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
-  switchSideText: {
-    fontSize: 12,
+  filterPill: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: THEME.radiusPill,
+    backgroundColor: THEME.inputBg,
+    borderWidth: 1,
+    borderColor: THEME.border,
+  },
+  filterPillActive: {
+    backgroundColor: THEME.accent,
+    borderColor: THEME.accent,
+  },
+  filterText: {
+    fontSize: 13,
     fontWeight: '700',
-    color: '#4B5563',
+    color: THEME.textSecondary,
   },
-  mapWrapper: {
+  filterTextActive: {
+    color: THEME.textPrimary,
+  },
+  hintText: {
     flex: 1,
-    position: 'relative',
+    fontSize: 11,
+    color: THEME.textMuted,
+    textAlign: 'right',
   },
-  map: {
-    flex: 1,
-  },
-  loadingBadge: {
-    position: 'absolute',
-    top: 12,
+  loadingPill: {
     alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: 'rgba(255,255,255,0.95)',
+    backgroundColor: 'rgba(21,26,36,0.95)',
+    borderWidth: 1,
+    borderColor: THEME.borderStrong,
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 999,
-    shadowColor: '#000',
-    shadowOpacity: 0.12,
-    shadowRadius: 8,
-    elevation: 4,
+    borderRadius: THEME.radiusPill,
   },
   loadingText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '600',
-    color: '#111827',
+    color: THEME.textPrimary,
   },
   errorBanner: {
-    position: 'absolute',
-    top: 12,
-    left: 12,
-    right: 12,
-    backgroundColor: '#FEE2E2',
-    borderRadius: 10,
-    padding: 10,
+    backgroundColor: 'rgba(69,10,20,0.95)',
+    borderWidth: 1,
+    borderColor: 'rgba(244,63,94,0.4)',
+    borderRadius: THEME.radiusInput,
+    padding: 12,
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 10,
   },
   errorText: {
-    color: '#991B1B',
-    fontSize: 12,
     flex: 1,
-    marginRight: 8,
+    fontSize: 12,
+    color: '#FDA4AF',
+  },
+  retryBtn: {
+    backgroundColor: 'rgba(244,63,94,0.25)',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: THEME.radiusPill,
   },
   retryText: {
-    color: '#991B1B',
-    fontWeight: '700',
     fontSize: 12,
+    fontWeight: '700',
+    color: THEME.textPrimary,
   },
-  bottomSheet: {
-    backgroundColor: '#F9FAFB',
-    borderTopWidth: 1,
-    borderTopColor: '#E5E7EB',
-    paddingVertical: 12,
+  bottomOverlay: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 14,
   },
-  cardList: {
-    paddingHorizontal: 16,
-    gap: 12,
+  carouselContent: {
+    paddingHorizontal: CAROUSEL_HORIZONTAL_PADDING,
   },
   eventCard: {
-    width: 260,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    padding: 14,
+    backgroundColor: 'rgba(21,26,36,0.96)',
+    borderRadius: THEME.radiusCard,
     borderWidth: 1.5,
-    borderColor: '#E5E7EB',
+    borderColor: THEME.borderStrong,
+    padding: 15,
+    shadowColor: '#000',
+    shadowOpacity: 0.45,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
   },
-  eventCardSelected: {
-    borderColor: '#111827',
-  },
-  cardTop: {
+  cardTopRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 10,
   },
-  badge: {
+  categoryBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 999,
+    borderRadius: THEME.radiusPill,
   },
-  badgeText: {
+  categoryEmoji: {
+    fontSize: 12,
+  },
+  categoryLabel: {
     fontSize: 11,
-    fontWeight: '700',
+    fontWeight: '800',
+    letterSpacing: 0.3,
+  },
+  distancePill: {
+    backgroundColor: THEME.inputBg,
+    borderRadius: THEME.radiusPill,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderWidth: 1,
+    borderColor: THEME.border,
   },
   distanceText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700',
-    color: '#4B5563',
+    color: THEME.textSecondary,
   },
   cardTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#111827',
+    fontSize: 17,
+    fontWeight: '800',
+    color: THEME.textPrimary,
     marginBottom: 4,
   },
   cardVenue: {
     fontSize: 13,
-    color: '#4B5563',
-    marginBottom: 4,
+    fontWeight: '500',
+    color: THEME.textSecondary,
+    marginBottom: 12,
+  },
+  cardFooterRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
   },
   cardTime: {
+    flex: 1,
     fontSize: 12,
-    color: '#6B7280',
+    fontWeight: '600',
+    color: THEME.textMuted,
+  },
+  detailCta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: THEME.radiusPill,
+  },
+  detailCtaText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   emptyCard: {
     marginHorizontal: 16,
-    padding: 16,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
+    backgroundColor: 'rgba(21,26,36,0.96)',
+    borderRadius: THEME.radiusCard,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: THEME.borderStrong,
+    padding: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  emptyIconWrap: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: THEME.accentSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyTextWrap: {
+    flex: 1,
   },
   emptyTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#111827',
-    marginBottom: 4,
+    color: THEME.textPrimary,
+    marginBottom: 3,
   },
   emptySubtitle: {
-    fontSize: 13,
-    color: '#6B7280',
+    fontSize: 12,
+    lineHeight: 17,
+    color: THEME.textSecondary,
+  },
+  emptyBtn: {
+    backgroundColor: THEME.accent,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: THEME.radiusPill,
+  },
+  emptyBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: THEME.textPrimary,
   },
 });
