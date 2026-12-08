@@ -16,6 +16,7 @@ export const env = {
   adminApiKey: process.env.ADMIN_API_KEY?.trim() || '',
   geoapifyApiKey: process.env.GEOAPIFY_API_KEY?.trim() || '',
   geminiApiKey: process.env.GEMINI_API_KEY?.trim() || '',
+  geminiModel: process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite',
 } as const;
 
 export function requireJwtSecret(): string {

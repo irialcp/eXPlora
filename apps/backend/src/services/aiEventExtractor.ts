@@ -2,8 +2,7 @@ import { z } from 'zod';
 import { EVENT_CATEGORIES, type ExtractedAiEvent } from '@explora/shared';
 import { env } from '../config/env';
 
-const GEMINI_ENDPOINT =
-  'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+const GEMINI_API_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 const DEFAULT_DURATION_MS = 3 * 60 * 60 * 1000;
 
 export interface ExtractEventInput {
@@ -123,9 +122,8 @@ export async function extractEventFromPost(input: ExtractEventInput): Promise<Ex
     });
   }
 
-  const response = await fetch(
-    `${GEMINI_ENDPOINT}?key=${encodeURIComponent(env.geminiApiKey)}`,
-    {
+  const endpoint = `${GEMINI_API_BASE_URL}/${encodeURIComponent(env.geminiModel)}:generateContent`;
+  const response = await fetch(`${endpoint}?key=${encodeURIComponent(env.geminiApiKey)}`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
